@@ -1,16 +1,16 @@
 location_name,dataset,request_info,latitude,longitude,crashes_150m,injuries_150m,ped_injuries_150m,fatalities_150m,Source File
-Borden Ave & Maurice Ave,Signal Study,Left Turn Arrow/Signal,40.727733,-73.906731,120,188,4,4.0,data_cb5_signal_studies.csv
-69 Pl & Grand Ave,Signal Study,Traffic Signal,40.72648,-73.89442,91,127,18,1.0,data_cb5_signal_studies.csv
-Borden Ave & Grand Ave,Signal Study,Left Turn Arrow/Signal,40.725635,-73.895856,88,133,16,1.0,data_cb5_signal_studies.csv
-Aubrey Ave & Metropolitan Ave,Signal Study,Traffic Signal,40.711994,-73.86073,70,105,5,0.0,data_cb5_signal_studies.csv
-Bleecker St & Fresh Pond Rd,Signal Study,Left Turn Arrow/Signal,40.711903,-73.90019,69,79,18,1.0,data_cb5_signal_studies.csv
-61 St & Metropolitan Ave,Signal Study,Left Turn Arrow/Signal,40.712757,-73.90225,65,76,20,0.0,data_cb5_signal_studies.csv
 Hamilton Pl & Perry Ave,Signal Study,All-Way Stop,40.724888,-73.89899,65,95,5,0.0,data_cb5_signal_studies.csv
-60 St & Metropolitan Ave,Signal Study,Traffic Signal,40.7129023175027,-73.906077007385,64,75,19,0.0,data_cb5_signal_studies.csv
-Cooper Ave & Cypress Ave,Signal Study,Leading Pedestrian Interval,40.694107,-73.89737,61,76,12,0.0,data_cb5_signal_studies.csv
 69 Ave & Onderdonk Ave,Signal Study,All-Way Stop,40.70123,-73.902565,60,69,15,1.0,data_cb5_signal_studies.csv
 Cypress Ave & Vermont Pl,Signal Study,Traffic Signal,40.691433,-73.89063,59,85,2,0.0,data_cb5_signal_studies.csv
 81 Rd & Myrtle Ave,Signal Study,Traffic Signal,40.70337374346303,-73.85939346916709,54,79,4,0.0,data_cb5_signal_studies.csv
 Cypress Ave & Putnam Ave,Signal Study,All-Way Stop,40.700367,-73.906624,52,56,13,0.0,data_cb5_signal_studies.csv
-81 Rd & Woodhaven Blvd,Signal Study,Left Turn Arrow/Signal,40.70456,-73.856735,50,78,0,0.0,data_cb5_signal_studies.csv
-80 St & Cooper Ave,Signal Study,Traffic Signal,40.709415,-73.87022,48,55,9,0.0,data_cb5_signal_studies.csv
+Myrtle Ave & Summerfield St,Signal Study,All-Way Stop,40.70052,-73.897962,42,53,17,1.0,data_cb5_signal_studies.csv
+60 Dr & 69 St,Signal Study,Traffic Signal,40.72021,-73.89178,40,49,9,1.0,data_cb5_signal_studies.csv
+69 Pl & Queens Midtown Expy,Signal Study,Traffic Signal,40.72618992958762,-73.89237629589852,39,59,1,0.0,data_cb5_signal_studies.csv
+Flushing Ave & Metropolitan Ave,Signal Study,Traffic Signal,40.713295,-73.916238,36,47,1,0.0,data_cb5_signal_studies.csv
+60 Ave & 69 St,Signal Study,Traffic Signal,40.72143,-73.892746,34,41,1,0.0,data_cb5_signal_studies.csv
+65 Pl & Jay Ave,Signal Study,Traffic Signal,40.7267,-73.90034,34,46,3,1.0,data_cb5_signal_studies.csv
+58 Ave & 79 St,Signal Study,All-Way Stop,40.72779360283702,-73.88155395951152,34,56,0,0.0,data_cb5_signal_studies.csv
+69 Ln & Caldwell Ave,Signal Study,Traffic Signal,40.724839,-73.892293,33,47,1,0.0,data_cb5_signal_studies.csv
+67 Ave & Fresh Pond Rd,Signal Study,Traffic Signal,40.705765,-73.896576,31,33,17,0.0,data_cb5_signal_studies.csv
+68 Ave & Forest Ave,Signal Study,All-Way Stop,40.703663,-73.90152,30,33,9,0.0,data_cb5_signal_studies.csv

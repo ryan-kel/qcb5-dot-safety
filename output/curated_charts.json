@@ -5,27 +5,27 @@
   "summary_charts": [
     {
       "file": "chart_01d_denied_vs_approved.png",
-      "title": "QCB5 Signal Study Outcomes: Denied and Approved"
+      "title": "Queens CB 5 signal study outcomes by public status"
     },
     {
       "file": "chart_03b_signal_denial_rates.png",
-      "title": "QCB5 and Citywide Signal Study Denial Rates by Year"
+      "title": "Queens CB 5 and citywide explicit signal study denial rates by year"
     },
     {
       "file": "chart_03d_srts_denial_rates.png",
-      "title": "QCB5 and Citywide Speed Bump Denial Rates by Year"
+      "title": "Queens CB 5 and citywide speed bump denial rates by year"
     },
     {
       "file": "chart_05b_denial_reasons.png",
-      "title": "QCB5 Speed Bump Denial Reasons"
+      "title": "Queens CB 5 speed bump denial reasons"
     },
     {
       "file": "chart_09_crash_proximity_analysis.png",
-      "title": "Crash Proximity: Denied and Approved Signal Study Locations"
+      "title": "Crash proximity by outcome: Queens CB 5 signal studies"
     },
     {
       "file": "chart_15_srts_funnel.png",
-      "title": "QCB5 DOT-Approved Speed Bumps: Post-Approval Outcomes"
+      "title": "Queens CB 5 DOT-approved speed bumps: post-approval outcomes"
     }
   ]
 }

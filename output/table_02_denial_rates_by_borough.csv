@@ -1,7 +1,7 @@
 Borough,Total Resolved,Denied,Denial Rate (%),Source Dataset
-Manhattan,1577,1491,94.5,Signal Studies [w76s-c5u4]
-Staten Island,2068,1895,91.6,Signal Studies [w76s-c5u4]
-Queens,6136,5455,88.9,Signal Studies [w76s-c5u4]
-Brooklyn,5222,4609,88.3,Signal Studies [w76s-c5u4]
-Bronx,1829,1438,78.6,Signal Studies [w76s-c5u4]
-Citywide,16860,14916,88.5,Signal Studies [w76s-c5u4]
+Staten Island,1399,1218,87.1,Signal Studies [w76s-c5u4]
+Queens,3833,3124,81.5,Signal Studies [w76s-c5u4]
+Manhattan,339,248,73.2,Signal Studies [w76s-c5u4]
+Brooklyn,2314,1680,72.6,Signal Studies [w76s-c5u4]
+Bronx,1175,776,66.0,Signal Studies [w76s-c5u4]
+Citywide,9060,7046,77.8,Signal Studies [w76s-c5u4]

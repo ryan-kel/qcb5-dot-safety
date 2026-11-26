@@ -62,6 +62,7 @@
   /* CVD-safe request & crash tokens (zero Red/Green collision) */
   --denied: #C43E2F;
   --approved: #1D6F8A;
+  --completed: #8A6518;
   --aps: #5B4B9E;
   --crash-inj: #3D5B78;
   --crash-fatal: #132230;
@@ -86,6 +87,7 @@ html[data-color-scheme="dark"] {
   --focus-ring: #8EC5F0;
   --denied: #F0786B;
   --approved: #5CC4E0;
+  --completed: #D4AC54;
   --aps: #A99BE8;
   --crash-inj: #8EB4D6;
   --crash-fatal: #FFFFFF;
@@ -268,6 +270,7 @@ html[data-color-scheme="dark"] .btn-apply { color: #0A121C; }
 }
 .outcome-denied { background: rgba(196, 62, 47, 0.14); color: var(--denied); }
 .outcome-approved { background: rgba(29, 111, 138, 0.16); color: var(--approved); }
+.outcome-completed { background: rgba(181, 136, 43, 0.16); color: var(--completed); }
 .outcome-aps { background: rgba(91, 75, 158, 0.15); color: var(--aps); }
 .outcome-crash { background: var(--soft); color: var(--ink); border: 1px solid var(--rule); }
 
@@ -512,8 +515,9 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
         <div class="ea-section">
           <h2 class="ea-section-title">Safety requests &amp; crashes</h2>
           <div class="layer-group-head">Signal studies (circles)</div>
-          <label class="ea-choice"><input type="checkbox" data-layer="deniedSignals" checked><span>Denied signals</span><span class="layer-count" id="count-deniedSignals"></span></label>
-          <label class="ea-choice"><input type="checkbox" data-layer="approvedSignals" checked><span>Approved signals</span><span class="layer-count" id="count-approvedSignals"></span></label>
+          <label class="ea-choice"><input type="checkbox" data-layer="deniedSignals" checked><span>Explicitly denied signals</span><span class="layer-count" id="count-deniedSignals"></span></label>
+          <label class="ea-choice"><input type="checkbox" data-layer="approvedSignals" checked><span>Explicitly approved signals</span><span class="layer-count" id="count-approvedSignals"></span></label>
+          <label class="ea-choice"><input type="checkbox" data-layer="completedSignals" checked><span>Completed (no public label)</span><span class="layer-count" id="count-completedSignals"></span></label>
 
           <div class="layer-group-head">Speed bumps (diamonds)</div>
           <label class="ea-choice"><input type="checkbox" data-layer="deniedSrts" checked><span>Denied speed bumps</span><span class="layer-count" id="count-deniedSrts"></span></label>
@@ -560,8 +564,9 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
             <select id="list-category" class="ea-select">
               <option value="topDenied">Top denied requests (by 150m crashes)</option>
               <option value="topCrashes">Top 10 crash intersections</option>
-              <option value="deniedSignals">All denied signal studies</option>
+              <option value="deniedSignals">All explicitly denied signal studies</option>
               <option value="approvedSignals">Approved signal studies</option>
+              <option value="completedSignals">Completed signal studies (no public label)</option>
               <option value="deniedSrts">All denied speed bumps</option>
               <option value="approvedSrts">Approved speed bumps</option>
               <option value="effectiveness">DOT before-after installations</option>
@@ -604,8 +609,9 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
         <button type="button" class="ea-legend-toggle" id="legend-toggle" aria-expanded="true" aria-controls="legend-items">Hide</button>
       </div>
       <div class="ea-legend-items" id="legend-items">
-        <div class="legend-item"><span class="sym-circle" style="background:var(--denied)"></span><span>Denied signal study</span></div>
+        <div class="legend-item"><span class="sym-circle" style="background:var(--denied)"></span><span>Explicitly denied signal study</span></div>
         <div class="legend-item"><span class="sym-circle" style="background:var(--approved)"></span><span>Approved signal study</span></div>
+        <div class="legend-item"><span class="sym-circle" style="background:var(--completed)"></span><span>Completed signal (no public label)</span></div>
         <div class="legend-item"><span class="sym-diamond" style="background:var(--denied)"></span><span>Denied speed bump</span></div>
         <div class="legend-item"><span class="sym-diamond" style="background:var(--approved)"></span><span>Approved speed bump</span></div>
         <div class="legend-item"><span class="sym-cluster"></span><span>Crash cluster (neutral slate)</span></div>
@@ -687,6 +693,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     return {
       denied: dark ? '#F0786B' : '#C43E2F',
       approved: dark ? '#5CC4E0' : '#1D6F8A',
+      completed: dark ? '#D4AC54' : '#8A6518',
       aps: dark ? '#A99BE8' : '#5B4B9E',
       crashInj: dark ? '#8EB4D6' : '#3D5B78',
       crashFatal: dark ? '#FFFFFF' : '#132230',
@@ -777,7 +784,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
   var searchEntries = [];
   var lastTriggerEl = null;
 
-  var crashRecs = [], denSigRecs = [], appSigRecs = [], denSrtsRecs = [], appSrtsRecs = [], apsRecs = [];
+  var crashRecs = [], denSigRecs = [], appSigRecs = [], compSigRecs = [], denSrtsRecs = [], appSrtsRecs = [], apsRecs = [];
   var top15List = [], top10CrashList = [];
 
   function statRow(label, value) {
@@ -855,22 +862,29 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
 
   function buildSignalInspect(r) {
     var loc = r.main + ' & ' + r.cross;
+    var isCompleted = r.outcome === 'completed_no_decision';
     var badge = r.outcome === 'denied'
-      ? '<span class="outcome-badge outcome-denied">Denied signal study</span>'
-      : '<span class="outcome-badge outcome-approved">Approved signal study</span>';
+      ? '<span class="outcome-badge outcome-denied">Explicitly denied signal study</span>'
+      : isCompleted
+        ? '<span class="outcome-badge outcome-completed">Completed (no public decision label)</span>'
+        : '<span class="outcome-badge outcome-approved">Approved signal study</span>';
+    var shortOutcome = r.outcome === 'denied' ? 'Explicitly denied' : (isCompleted ? 'Completed (no public label)' : 'Approved');
     var extras = '';
     if (r.school) extras += statRow('School', r.school);
     if (r.vz) extras += statRow('Vision Zero priority', 'Yes');
     if (r.findings) extras += statRow('DOT findings', r.findings);
+    var noteHtml = isCompleted
+      ? '<p class="ea-method-note">DOT closes Leading Pedestrian Interval, Left Turn, and some Traffic Signal studies under Engineering Study Completed (Signals Engineering) without labeling approval or denial in the public status field.</p>'
+      : '';
     return {
       id: 'sig:' + r.ref, lat: r.lat, lon: r.lon, title: loc, ref: r.ref + ' · ' + r.type,
-      summary: (r.outcome === 'denied' ? 'Denied' : 'Approved') + ', ' + r.cr + ' crashes within 150m',
+      summary: shortOutcome + ', ' + r.cr + ' crashes within 150m',
       html: badge +
         '<h3 class="ea-subhead">Request details</h3>' +
         statRow('Requested', r.reqDt) + statRow('Status date', r.statusDt) + statRow('DOT status', r.status) + extras +
         '<h3 class="ea-subhead">Crashes within 150 meters</h3>' +
         statRow('Total crashes', r.cr) + statRow('Total injuries', r.inj) +
-        statRow('Pedestrian injuries', r.pinj) + statRow('Fatalities', r.fat),
+        statRow('Pedestrian injuries', r.pinj) + statRow('Fatalities', r.fat) + noteHtml,
     };
   }
 
@@ -924,10 +938,27 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
   }
 
   function buildEffInspect(ba) {
-    var label = ba.chg < 0 ? (Math.abs(Math.round(ba.pct)) + '% fewer crashes') : (ba.chg === 0 ? 'No change' : (Math.round(ba.pct) + '% more crashes'));
+    var label;
+    if (ba.chg < 0) {
+      label = Math.abs(Math.round(ba.pct)) + '% fewer crashes';
+    } else if (ba.chg === 0) {
+      label = 'No change';
+    } else if (ba.pct == null || ba.bc === 0) {
+      label = 'Up from 0 crashes (+' + ba.chg + ')';
+    } else {
+      label = Math.round(ba.pct) + '% more crashes';
+    }
     var injChg = ba.ai - ba.bi;
-    var injPct = ba.bi > 0 ? Math.round(injChg / ba.bi * 100) : 0;
-    var injLabel = injChg < 0 ? (Math.abs(injPct) + '% fewer') : (injChg > 0 ? (injPct + '% more') : 'No change');
+    var injLabel;
+    if (injChg < 0) {
+      injLabel = Math.abs(Math.round(injChg / ba.bi * 100)) + '% fewer';
+    } else if (injChg === 0) {
+      injLabel = 'No change';
+    } else if (ba.bi === 0) {
+      injLabel = 'up from 0';
+    } else {
+      injLabel = Math.round(injChg / ba.bi * 100) + '% more';
+    }
     return {
       id: 'eff:' + ba.ref, lat: ba.lat, lon: ba.lon, title: ba.main + ' & ' + ba.cross, ref: ba.ref + ' · ' + ba.type,
       summary: label,
@@ -1027,10 +1058,11 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     });
     layerGroups.crashClustered = cluster;
 
-    // 3. Signal studies (CIRCLES — Vermilion Denied / Teal Approved)
+    // 3. Signal studies (CIRCLES — Vermilion Denied / Teal Approved / Gold Completed no label)
     function buildSigFg(recs, outcome) {
       var fg = L.featureGroup();
-      var fill = outcome === 'denied' ? c.denied : c.approved;
+      var fill = outcome === 'denied' ? c.denied : (outcome === 'completed_no_decision' ? c.completed : c.approved);
+      var lblOutcome = outcome === 'denied' ? 'Explicitly denied' : (outcome === 'completed_no_decision' ? 'Completed (no label)' : 'Approved');
       recs.forEach(function (r) {
         var loc = r.main + ' & ' + r.cross;
         var m = L.circleMarker([r.lat, r.lon], {
@@ -1039,7 +1071,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
         m.on('add', function () { stripFocus(m); });
         m.on('click', function () { pinInspect(buildSignalInspect(r), { zoom: false }); });
         m.on('mouseover', function () {
-          hoverPill.innerHTML = escHtml(loc) + '<span>Signal · ' + (outcome === 'denied' ? 'Denied' : 'Approved') + '</span>';
+          hoverPill.innerHTML = escHtml(loc) + '<span>Signal · ' + lblOutcome + '</span>';
           hoverPill.hidden = false;
         });
         m.on('mouseout', function () { hoverPill.hidden = true; });
@@ -1049,6 +1081,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     }
     layerGroups.deniedSignals = buildSigFg(denSigRecs, 'denied');
     layerGroups.approvedSignals = buildSigFg(appSigRecs, 'approved');
+    layerGroups.completedSignals = buildSigFg(compSigRecs, 'completed_no_decision');
 
     // 4. Speed bumps / SRTS (DIAMONDS — Vermilion Denied / Teal Approved)
     function buildSrtsFg(recs, outcome) {
@@ -1173,11 +1206,12 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
 
   function buildSearchIndex() {
     searchEntries = [];
-    denSigRecs.concat(appSigRecs).forEach(function (r) {
+    denSigRecs.concat(appSigRecs, compSigRecs).forEach(function (r) {
+      var sigSub = r.outcome === 'denied' ? 'Explicitly denied' : (r.outcome === 'completed_no_decision' ? 'Completed (no public label)' : 'Approved');
       searchEntries.push({
         label: r.main + ' & ' + r.cross,
         ref: r.ref,
-        sub: 'Signal · ' + (r.outcome === 'denied' ? 'Denied' : 'Approved'),
+        sub: 'Signal · ' + sigSub,
         hay: (r.main + ' ' + r.cross + ' ' + r.ref + ' ' + r.type + ' ' + (r.school || '')).toLowerCase(),
         make: function () { return buildSignalInspect(r); },
       });
@@ -1233,7 +1267,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     });
     var counts = {
       crashDots: crashRecs.length, crashClustered: crashRecs.length,
-      deniedSignals: denSigRecs.length, approvedSignals: appSigRecs.length,
+      deniedSignals: denSigRecs.length, approvedSignals: appSigRecs.length, completedSignals: compSigRecs.length,
       deniedSrts: denSrtsRecs.length, approvedSrts: appSrtsRecs.length,
       aps: apsRecs.length, effectiveness: effCount,
     };
@@ -1241,7 +1275,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
       var el = document.getElementById('count-' + k);
       if (el) el.textContent = '(' + counts[k].toLocaleString() + ')';
     });
-    var totalReq = denSigRecs.length + appSigRecs.length + denSrtsRecs.length + appSrtsRecs.length;
+    var totalReq = denSigRecs.length + appSigRecs.length + compSigRecs.length + denSrtsRecs.length + appSrtsRecs.length;
     document.getElementById('list-count').textContent = String(totalReq);
   }
 
@@ -1256,6 +1290,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     crashRecs = getRecordsInRange('crashes');
     denSigRecs = getRecordsInRange('deniedSignals');
     appSigRecs = getRecordsInRange('approvedSignals');
+    compSigRecs = getRecordsInRange('completedSignals');
     denSrtsRecs = getRecordsInRange('deniedSrts');
     appSrtsRecs = getRecordsInRange('approvedSrts');
     apsRecs = getRecordsInRange('aps');
@@ -1487,8 +1522,8 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
           },
         };
       });
-    } else if (cat === 'deniedSignals' || cat === 'approvedSignals') {
-      var arr = (cat === 'deniedSignals' ? denSigRecs : appSigRecs).toSorted(function (a, b) { return b.cr - a.cr; });
+    } else if (cat === 'deniedSignals' || cat === 'approvedSignals' || cat === 'completedSignals') {
+      var arr = (cat === 'deniedSignals' ? denSigRecs : (cat === 'completedSignals' ? compSigRecs : appSigRecs)).toSorted(function (a, b) { return b.cr - a.cr; });
       items = arr.map(function (r) {
         return { id: 'sig:' + r.ref, title: r.main + ' & ' + r.cross, meta: r.type + ' · ' + r.ref, val: r.cr + ' cr', make: function () { return buildSignalInspect(r); } };
       });
@@ -1543,6 +1578,7 @@ html[data-color-scheme="dark"] .sym-cluster { background: #46617A; }
     indexByYear('crashes', DATA.crashes);
     indexByYear('deniedSignals', DATA.deniedSignals);
     indexByYear('approvedSignals', DATA.approvedSignals);
+    indexByYear('completedSignals', DATA.completedSignals);
     indexByYear('deniedSrts', DATA.deniedSrts);
     indexByYear('approvedSrts', DATA.approvedSrts);
     indexByYear('aps', DATA.aps);

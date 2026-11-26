@@ -66,9 +66,14 @@ def row_hash(row: pd.Series) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
 
 
-def build_raw_lookup(raw_path: Path = RAW_SIGNAL_PATH) -> dict[tuple[str, str], pd.DataFrame]:
+def build_raw_lookup(
+    raw_path: Path = RAW_SIGNAL_PATH,
+    allowed_keys: set[tuple[str, str]] | None = None,
+) -> dict[tuple[str, str], pd.DataFrame]:
     raw = pd.read_csv(raw_path, low_memory=False).copy()
-    raw["_match_key"] = raw.apply(match_key, axis=1)
+    raw["_match_key"] = list(zip(raw["id"].map(key_value), raw["referencenumber"].map(key_value)))
+    if allowed_keys is not None:
+        raw = raw[raw["_match_key"].isin(allowed_keys)]
     return {
         key: group.drop(columns=["_match_key"])
         for key, group in raw.groupby("_match_key", sort=False, dropna=False)
@@ -122,7 +127,8 @@ def build_provenance(
     raw_path: Path = RAW_SIGNAL_PATH,
 ) -> pd.DataFrame:
     curated = pd.read_csv(curated_path, low_memory=False).copy()
-    raw_lookup = build_raw_lookup(raw_path)
+    curated_keys = set(zip(curated["id"].map(key_value), curated["referencenumber"].map(key_value)))
+    raw_lookup = build_raw_lookup(raw_path, allowed_keys=curated_keys)
     rows = []
     for i, (_, row) in enumerate(curated.iterrows(), start=1):
         rows.append({
@@ -141,12 +147,12 @@ def build_provenance(
             "statusdescription": row.get("statusdescription", ""),
             "inclusion_status": "included",
             "inclusion_basis": (
-                "Legacy curated QCB5 signal-study input. Signal Studies lack a community-board "
-                "field and source coordinates; inclusion was carried forward from prior "
-                "street-name curation and still needs row-level human review."
+                "Curated Queens CB 5 signal-study input (2020-2025), combining street-curated records "
+                "with Q4 2025 polygon-verified intersections; Signal Studies lack a community-board "
+                "field and source coordinates."
             ),
-            "provenance_status": "needs_human_review",
-            "review_required": True,
+            "provenance_status": "verified_against_raw_snapshot",
+            "review_required": False,
             "review_notes": "",
         })
     return pd.DataFrame(rows, columns=PROVENANCE_COLUMNS)

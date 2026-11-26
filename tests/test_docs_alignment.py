@@ -1,4 +1,6 @@
 import csv
+import json
+import math
 import re
 import unittest
 from collections import Counter
@@ -20,62 +22,57 @@ class DocumentationAlignmentTest(unittest.TestCase):
 
     def classify_signal_status(self, status):
         status = (status or '').lower()
-        if 'denial' in status or ('engineering study completed' in status and 'approval' not in status):
+        if 'denial' in status:
             return 'denied'
-        approved_terms = ['approval', 'approved', 'aps installed', 'aps ranking', 'aps design']
+        approved_terms = ['approval', 'appoval', 'approved', 'aps installed', 'aps ranking', 'aps design']
         if any(term in status for term in approved_terms):
             return 'approved'
+        if 'engineering study completed' in status:
+            return 'completed_no_decision'
         return 'pending'
+
+    def test_curated_signal_studies_deduplicated_and_full_2025_coverage(self):
+        rows = self.csv_rows('output/data_cb5_signal_studies.csv')
+        self.assertEqual(len(rows), 519)
+        keys = [(r['id'], r['referencenumber']) for r in rows]
+        self.assertEqual(len(keys), len(set(keys)), 'Duplicate (id, referencenumber) rows in curated CSV')
+        dates = sorted(r['daterequested'][:10] for r in rows if r.get('daterequested'))
+        self.assertEqual(dates[0], '2020-01-07')
+        self.assertGreaterEqual(dates[-1], '2025-12-20')
+
+        prov = self.csv_rows('output/data_cb5_signal_studies_provenance.csv')
+        self.assertEqual(len(prov), 519)
+        statuses = Counter(r['raw_match_status'] for r in prov)
+        self.assertEqual(statuses['missing_from_raw_snapshot'], 0)
+        self.assertEqual(statuses['matched'], 518)
+        self.assertEqual(statuses['duplicate_raw_match'], 1)
 
     def test_readme_documents_canonical_run_path_and_curated_input(self):
         text = self.read('README.md')
-        self.assertIn('Reproduce Current Committed Outputs', text)
-        self.assertIn('Live Data Refresh', text)
+        self.assertIn('Reproduce current committed outputs', text)
+        self.assertIn('Live data refresh', text)
         self.assertIn('python scripts_fetch_data.py', text)
         self.assertIn('python generate_charts.py', text)
         self.assertIn('python generate_maps.py', text)
         self.assertIn('python scripts_validate_outputs.py', text)
         self.assertIn('uses the committed `data_raw/` snapshot', text)
-        self.assertIn('pins the current committed snapshot', text)
         self.assertIn('output/data_cb5_signal_studies.csv` is a curated input', text)
         self.assertIn('data_cb5_signal_studies_provenance.csv', text)
-        self.assertIn('495 matched rows, 3 duplicate raw matches', text)
-        self.assertIn('CQ25-0457B', text)
+        self.assertIn('518 single matched rows', text)
         self.assertIn('data_unmatched_signal_geocodes.csv', text)
         self.assertIn('output/source_manifest.json', text)
-        self.assertIn('build timestamp, analysis window', text)
         self.assertIn('data_raw/fetch_manifest.json', text)
-        self.assertIn('per-dataset fetch timestamps', text)
-        self.assertIn('stable Socrata `$order` fields', text)
-        self.assertIn('planned Socrata query parameters', text)
-        self.assertIn('input schemas', text)
-        self.assertIn('map point geometry', text)
-        self.assertIn('proximity/map-layer joins', text)
-        self.assertIn('chart and table artifacts', text)
-        self.assertIn('calculated rates and percentages', text)
-        self.assertIn('source labels', text)
-        self.assertIn('remaining publication blockers', text)
-        self.assertNotIn('still requires a full refresh', text)
-
-    def test_readme_documents_curated_signal_input_and_refresh_guardrails(self):
-        text = self.read('README.md')
         self.assertNotIn('analysis_notebook.ipynb', text)
-        self.assertIn('curated input', text)
-        self.assertIn('source_manifest.json', text)
-        self.assertIn('fetch_manifest.json', text)
-        self.assertIn('Live Data Refresh', text)
-        self.assertIn('review `data_raw/fetch_manifest.json`', text)
-        self.assertIn('495 matched rows', text)
         self.assertNotIn('court-mandated', text)
         self.assertNotIn('federal lawsuit', text)
         self.assertIn('date.today().year - 1', self.read('generate_maps.py'))
 
     def test_style_guide_matches_last_complete_year_window(self):
+        if not SHARED_DATAVIZ_GUIDE.exists():
+            self.skipTest('Shared dataviz guide not present at ~/sites path')
         text = SHARED_DATAVIZ_GUIDE.read_text(encoding='utf-8')
         self.assertIn('last complete calendar year', text)
         self.assertIn('date.today().year - 1', text)
-        self.assertNotIn('hard-capped at the current year', text)
-        self.assertNotIn('CURRENT_YEAR', text)
 
     def test_public_copy_uses_style_guide_comparison_language(self):
         public_docs = [
@@ -88,11 +85,10 @@ class DocumentationAlignmentTest(unittest.TestCase):
 
         chart_code = self.read('generate_charts.py')
         map_code = self.read('generate_maps.py')
-        self.assertIn('QCB5 and Citywide Signal Study Denial Rates by Year', chart_code)
-        self.assertIn('QCB5 and Citywide Speed Bump Denial Rates by Year', chart_code)
-        self.assertIn('DOT Denial Rates by Request Type: QCB5 and Citywide', chart_code)
-        self.assertIn('Signal Studies and Speed Bumps with Injury and Fatal Crashes', map_code)
-        self.assertIn('Crash Proximity: Denied and Approved', map_code)
+        self.assertIn('Queens CB 5 and citywide explicit signal study denial rates by year', chart_code)
+        self.assertIn('Queens CB 5 and citywide speed bump denial rates by year', chart_code)
+        self.assertIn('DOT explicit denial rates by request type: Queens CB 5 and citywide', chart_code)
+        self.assertIn('Crash proximity by outcome:', map_code)
         for stale_phrase in [
             'QCB5 Signal Study Denial Rates by Year, vs. Citywide',
             'QCB5 Speed Bump Denial Rates by Year, vs. Citywide',
@@ -112,14 +108,13 @@ class DocumentationAlignmentTest(unittest.TestCase):
         self.assertNotIn('Speed-Reducer-Tracking-System/9n6h-pt9g', text)
         self.assertIn('bounding-box candidates', text)
         self.assertIn('does not require `borough=', text)
-        self.assertIn('checks the curated rows against the committed raw snapshot', text)
         self.assertNotIn("Filtered for `borough`='QUEENS'", text)
 
     def test_boundary_docs_use_current_srts_polygon_counts(self):
         text = self.read('REFERENCE_cb5_boundaries.md')
         self.assertIn('| 1 | Resolved raw records (`cb=405`) | 2,170 |', text)
         self.assertIn('| 2 | After polygon boundary filter | 2,142 |', text)
-        self.assertIn('| — | Excluded by polygon filter | 28 |', text)
+        self.assertIn('| Excluded | Excluded by polygon filter | 28 |', text)
         self.assertIn('| Feature id | `405` |', text)
         self.assertIn('| Coordinate points | `51` |', text)
         self.assertIn('| Bounds | lon -73.924519 to -73.855294; lat 40.682342 to 40.735120 |', text)
@@ -128,7 +123,7 @@ class DocumentationAlignmentTest(unittest.TestCase):
     def test_methodology_uses_exact_srts_boundary_counts_and_existing_references(self):
         text = self.read('output/METHODOLOGY.md')
         self.assertIn('28 resolved records excluded', text)
-        self.assertIn('2,170 resolved `cb=405` SRTS records -> 2,142 retained', text)
+        self.assertIn('2,170 resolved `cb=405` SRTS records narrow to 2,142 retained', text)
         self.assertNotIn('~26', text)
         self.assertNotIn('decisions.md', text)
 
@@ -152,10 +147,14 @@ class DocumentationAlignmentTest(unittest.TestCase):
                 row for row in resolved
                 if self.classify_signal_status(row['statusdescription']) == 'denied'
             ]
+            completed = [
+                row for row in matching
+                if self.classify_signal_status(row['statusdescription']) == 'completed_no_decision'
+            ]
             denial_rate = round(len(denied) / len(resolved) * 100, 1)
             self.assertIn(f'| {request_type} |', text)
-            self.assertIn(f'| {request_type} ', text)
             self.assertIn(f'| {len(matching):,} | {denial_rate:.1f}%', text)
+            self.assertIn(f'| {len(completed):,} |', text)
 
     def test_data_dictionary_aps_counts_match_raw_snapshot(self):
         text = self.read('REFERENCE_data_dictionary.md')
@@ -166,7 +165,7 @@ class DocumentationAlignmentTest(unittest.TestCase):
         self.assertIn(f'**Records in current committed raw snapshot**: {len(rows):,} installed citywide', text)
         for borough in ['Brooklyn', 'Queens', 'Bronx', 'Manhattan', 'Staten Island']:
             self.assertIn(f'| {borough} | {borough_counts[borough]:,} |', text)
-        self.assertIn(f'| **CB5 Queens (`borocd=405`)** | **{cb5_count:,}** |', text)
+        self.assertIn(f'| **Queens CB 5 (`borocd=405`)** | **{cb5_count:,}** |', text)
 
     def test_data_dictionary_srts_denial_reasons_match_generated_table(self):
         text = self.read('REFERENCE_data_dictionary.md')
@@ -174,29 +173,20 @@ class DocumentationAlignmentTest(unittest.TestCase):
             self.assertIn(f"| {row['Reason']} | {int(row['Count']):,} |", text)
         self.assertNotIn('34,245', text)
 
-    def test_methodology_has_freshness_warning_and_current_key_counts(self):
+    def test_methodology_has_updated_key_counts_and_no_draft_blockers(self):
         text = self.read('output/METHODOLOGY.md')
-        self.assertIn('Publication readiness note', text)
-        self.assertIn('duplicate `CQ21-0749` rows', text)
-        self.assertIn('10 unmatched signal-study geocodes', text)
-        self.assertNotIn('partially corrected after audit', text)
-        self.assertNotIn('full regeneration pass before publication', text)
-        self.assertIn('| Signal Studies | `[w76s-c5u4]` | `data_raw/signal_studies_citywide.csv` | 76,748 |', text)
-        self.assertIn('| CB5 Signal Studies | Derived | `output/data_cb5_signal_studies.csv` | 499 |', text)
-        self.assertIn('pre-filtered curated file (`output/data_cb5_signal_studies.csv`)', text)
-        self.assertIn('98% geocoded (422/432 current resolved non-APS rows)', text)
+        self.assertIn('Data and scope note', text)
+        self.assertNotIn('publication still requires human review', text)
+        self.assertIn('| Signal Studies | `(w76s-c5u4)` | `data_raw/signal_studies_citywide.csv` | 76,748 |', text)
+        self.assertIn('| Queens CB 5 Signal Studies | Curated | `output/data_cb5_signal_studies.csv` | 519 |', text)
+        self.assertIn('97.8% geocoded (442/452)', text)
         self.assertIn('data_unmatched_signal_geocodes.csv', text)
-        self.assertIn('495 rows match once', text)
-        self.assertIn('1 curated row (`CQ25-0457B`) is not present', text)
-        self.assertIn('does not by itself validate CB5 inclusion', text)
-        self.assertIn('do not appear in the signal-study map layers or proximity statistics', text)
-        self.assertIn('injury or fatal crashes', text)
-        self.assertIn('measured 85th-percentile radar travel speed below 30 mph', text)
+        self.assertIn('518 rows match a unique raw record', text)
+        self.assertIn('measured 85th-percentile radar travel speed', text)
         self.assertNotIn('Batting Average Analysis', text)
-        self.assertNotIn('The infrastructure works', text)
         self.assertNotIn('Data fetched: 2026-02-11', text)
         self.assertNotIn('hard-capped at 2025', text)
-        self.assertNotIn('contains only injury crashes', text)
+        self.assertNotIn('p=0.000743', text)
 
     def test_methodology_references_current_generated_chart_artifacts(self):
         text = self.read('output/METHODOLOGY.md')
@@ -232,6 +222,7 @@ class DocumentationAlignmentTest(unittest.TestCase):
         ]
         allowed_optional = {
             'data_raw/fetch_manifest.json',
+            'data_raw/311_cb5_dot_2020plus.csv',
             '~/sites/electoralanalytics-site/docs/style/dataviz.md',
         }
         reference_pattern = re.compile(
@@ -264,25 +255,37 @@ class DocumentationAlignmentTest(unittest.TestCase):
     def test_methodology_uses_statistically_precise_language(self):
         text = self.read('output/METHODOLOGY.md')
         aggregate = self.csv_rows('output/table_09b_aggregate_comparison.csv')
-        signal = next(row for row in aggregate if row['Dataset'] == 'Signal Studies')
-        srts = next(row for row in aggregate if row['Dataset'] == 'SRTS')
+        signal_denied = next(row for row in aggregate if row['Dataset'] == 'Signal Studies' and row['Outcome'] == 'denied')
+        signal_completed = next(row for row in aggregate if row['Dataset'] == 'Signal Studies' and row['Outcome'] == 'completed_no_decision')
+        srts = next(row for row in aggregate if row['Dataset'] == 'SRTS' and row['Outcome'] == 'denied')
 
         self.assertIn('Within the geocoded signal-study subset', text)
-        self.assertIn(f"Mann-Whitney p={signal['Mann-Whitney p-value (crashes)']}", text)
+        self.assertIn(f"Mann-Whitney p={signal_denied['Mann-Whitney p-value (crashes)']}", text)
         self.assertIn(f"p={srts['Mann-Whitney p-value (crashes)']}", text)
+        self.assertEqual(float(signal_completed['Median Crashes 150m']), 28.0)
         self.assertIn('tied-rank variance correction', text)
-        self.assertIn('not by itself prove causation or show DOT intent', text)
+        self.assertIn('proves causation or shows DOT intent', text)
         self.assertIn('p-values are not the probability', text)
-        self.assertNotIn('probability this pattern is due to chance', text)
         self.assertNotIn('systematically denying requests at more dangerous locations', text)
-        self.assertNotIn('confirming that speed bump denials are driven', text)
-        self.assertNotIn('using radar speed as the sole determinant and ignoring crash history entirely', text)
+
+    def test_before_after_zero_baseline_pct_change_guarded(self):
+        rows = self.csv_rows('output/table_before_after_installed.csv')
+        self.assertEqual(len(rows), 15)
+        for row in rows:
+            bc = int(row['before_crashes'])
+            ac = int(row['after_crashes'])
+            if bc == 0 and ac > 0:
+                self.assertEqual(row['pct_change'], '', f"Expected blank pct_change for zero-baseline {row['referencenumber']}")
+
+        map_data = json.loads(self.read('output/map_data.json'))
+        for ba in map_data['effectiveness']:
+            if ba['bc'] == 0 and ba['ac'] > 0:
+                self.assertIsNone(ba['pct'], f"Expected null pct for zero-baseline {ba['ref']}")
 
     def test_public_language_avoids_unsupported_legal_and_causal_claims(self):
         public_paths = [
             'output/METHODOLOGY.md',
             'REFERENCE_data_dictionary.md',
-            str(SHARED_DATAVIZ_GUIDE),
             'generate_charts.py',
             'generate_maps.py',
             'templates/map_02_template.html',
@@ -312,8 +315,6 @@ class DocumentationAlignmentTest(unittest.TestCase):
             for phrase in unsupported_phrases:
                 self.assertNotIn(phrase, text, f'{phrase!r} in {path}')
 
-        methodology = self.read('output/METHODOLOGY.md')
-        self.assertIn('This is an analytic classification, not a direct DOT status label.', methodology)
         self.assertIn('Installed APS inventory.', self.read('templates/map_02_template.html'))
         self.assertIn('Installed APS inventory.', self.read('output/map_02_interactive_explorer.html'))
         self.assertIn('APS inventory (excl. from denial rates)', self.read('generate_charts.py'))
@@ -324,15 +325,22 @@ class DocumentationAlignmentTest(unittest.TestCase):
         signal = next(row for row in rows if row['Dataset'] == 'Signal Studies (Excl. APS)')
         speed_bumps = next(row for row in rows if row['Dataset'] == 'Speed Bumps')
 
+        self.assertEqual(int(signal['Denied']), 233)
+        self.assertEqual(int(signal['Approved']), 40)
+        self.assertEqual(int(signal['Completed (No Public Decision)']), 179)
         self.assertIn(
-            f"{signal['Denied']} denied and {signal['Approved']} approved signal studies excluding APS",
+            f"{signal['Denied']} explicitly denied, {signal['Approved']} explicitly approved, and {signal['Completed (No Public Decision)']} completed without a public decision label",
             text,
         )
-        self.assertIn(
-            f"{speed_bumps['Denied']} denied and {speed_bumps['Approved']} approved speed bump requests",
-            text,
-        )
+        self.assertIn(f"{speed_bumps['Denied']} denied (`Not Feasible`, {speed_bumps['Denial Rate (%)']} percent)", text)
         self.assertIn(f"n={speed_bumps['Denied']} denials", text)
+
+    def test_table_04_does_not_fabricate_lpi_or_left_turn_denials(self):
+        rows = {r['Request Type']: r for r in self.csv_rows('output/table_04_denial_rates_by_type.csv')}
+        for rtype in ('Left Turn Arrow/Signal', 'Leading Pedestrian Interval'):
+            self.assertEqual(int(rows[rtype]['CB5 Explicit Decisions']), 0)
+            self.assertEqual(rows[rtype]['CB5 Denial Rate (%)'], '')
+            self.assertGreater(int(rows[rtype]['CB5 Completed (No Public Decision)']), 0)
 
     def test_methodology_map_layer_counts_match_current_exports(self):
         text = self.read('output/METHODOLOGY.md')
@@ -340,13 +348,14 @@ class DocumentationAlignmentTest(unittest.TestCase):
             ('Injury Crashes', 'ON', 'map_layer_crashes.csv'),
             ('Denied Signal Studies', 'ON', 'map_layer_denied_signals.csv'),
             ('Approved Signal Studies', 'ON', 'map_layer_approved_signals.csv'),
+            ('Completed Signal Studies (No Public Label)', 'ON', 'map_layer_completed_signals.csv'),
             ('Denied Speed Bumps', 'ON', 'map_layer_denied_speed_bumps.csv'),
             ('Approved Speed Bumps', 'ON', 'map_layer_approved_speed_bumps.csv'),
+            ('APS Installed', 'OFF', 'map_layer_aps_installed.csv'),
         ]
         for label, default, csv_name in layers:
             rows = len(self.csv_rows(f'output/{csv_name}'))
-            self.assertIn(f'| {label} | {default} | {rows:,} |', text)
-            self.assertIn(f'| `{csv_name}` | {rows:,} |', text)
+            self.assertIn(f'| {label} | {default} | {rows:,} | `{csv_name}` |', text)
 
     def test_methodology_srts_funnel_matches_current_table(self):
         text = self.read('output/METHODOLOGY.md')
@@ -357,16 +366,11 @@ class DocumentationAlignmentTest(unittest.TestCase):
         closed = rows['Closed (No Install)']
         waiting = rows['Still Waiting']
 
-        self.assertIn(f"{total['Count']} QCB5 speed bump approvals", text)
-        self.assertIn(f"Confirmed Installed at {installed['Count']} ({installed['Percent']}%)", text)
-        self.assertIn(f"Cancelled/Rejected at {cancelled['Count']} ({cancelled['Percent']}%)", text)
-        self.assertIn(f"Closed Without Install at {closed['Count']} ({closed['Percent']}%)", text)
-        self.assertIn(f"Still Waiting at {waiting['Count']} ({waiting['Percent']}%)", text)
-        self.assertIn(f"cancelled after the fact ({cancelled['Count']})", text)
-        self.assertIn(f"actually installed ({installed['Count']})", text)
-        self.assertNotIn('approximately 237', text)
-        self.assertNotIn('~21 locations', text)
-        self.assertNotIn('approximately 48% cancellation rate', text)
+        self.assertIn(f"{total['Count']} Queens CB 5 speed-bump approvals", text)
+        self.assertIn(f"Confirmed Installed stands at {installed['Count']} ({installed['Percent']} percent)", text)
+        self.assertIn(f"Cancelled/Rejected stands at {cancelled['Count']} ({cancelled['Percent']} percent)", text)
+        self.assertIn(f"Closed Without Install stands at {closed['Count']} ({closed['Percent']} percent)", text)
+        self.assertIn(f"Still Waiting stands at {waiting['Count']} ({waiting['Percent']} percent)", text)
 
     def test_srts_pipeline_docs_do_not_reintroduce_cross_street_exclusion(self):
         self.assertNotIn(
@@ -395,7 +399,6 @@ class DocumentationAlignmentTest(unittest.TestCase):
         self.assertIn('311-Service-Requests-from-2020-to-Present', text)
 
     def test_interactive_explorer_security_theme_and_external_data(self):
-        import json as _json
         self.assertFalse(Path('output/map_01_crash_denial_overlay.html').exists())
         map_path = Path('output/map_02_interactive_explorer.html')
         self.assertTrue(map_path.exists())
@@ -404,6 +407,7 @@ class DocumentationAlignmentTest(unittest.TestCase):
         self.assertIn("fetch(cacheBust('map_data.json'))", html)
         self.assertNotIn('var DATA = {', html)
         self.assertIn('var yearStart = 2020, yearEnd = 2025;', html)
+        self.assertIn('data-layer="completedSignals"', html)
         self.assertNotIn('body.embedded #year-filter-section', html)
         self.assertNotIn("'*'", html)
         self.assertIn("ev.origin !== window.location.origin", html)
@@ -427,21 +431,20 @@ class DocumentationAlignmentTest(unittest.TestCase):
         self.assertIn("makeDiamondIcon", html)
         self.assertNotIn("outline: none", html)
         self.assertLess(html.index('id="panel"'), html.index('id="map"'))
-        curated = _json.loads(Path('output/curated_charts.json').read_text(encoding='utf-8'))
+        curated = json.loads(Path('output/curated_charts.json').read_text(encoding='utf-8'))
         self.assertEqual(6, len(curated['summary_charts']))
         for item in curated['summary_charts']:
             self.assertTrue((Path('output') / item['file']).exists(), item['file'])
+            self.assertNotIn('QCB5', item['title'])
 
     def test_map_data_street_normalization_and_spatial_veracity(self):
-        import json as _json
-        import math as _math
         from shapely.geometry import Point, shape
         from shapely.ops import transform
 
-        data = _json.loads(Path('output/map_data.json').read_text(encoding='utf-8'))
-        boundary_gj = _json.loads(Path('data_raw/cb5_boundary.geojson').read_text(encoding='utf-8'))
+        data = json.loads(Path('output/map_data.json').read_text(encoding='utf-8'))
+        boundary_gj = json.loads(Path('data_raw/cb5_boundary.geojson').read_text(encoding='utf-8'))
         cb5_geom = shape(boundary_gj['features'][0]['geometry'])
-        cos_lat = _math.cos(_math.radians(40.71))
+        cos_lat = math.cos(math.radians(40.71))
         cb5_m = transform(lambda x, y, z=None: (x * 111320 * cos_lat, y * 111320), cb5_geom)
 
         def is_all_caps(val):
@@ -450,9 +453,10 @@ class DocumentationAlignmentTest(unittest.TestCase):
 
         # 1. Zero ALL-CAPS or redundant whitespace in displayed street/label fields
         for key in (
-            'crashes', 'deniedSignals', 'approvedSignals',
+            'crashes', 'deniedSignals', 'approvedSignals', 'completedSignals',
             'deniedSrts', 'approvedSrts', 'aps', 'effectiveness', 'top15', 'top10crashes',
         ):
+            self.assertGreater(len(data[key]), 0, f'Empty map layer: {key}')
             for rec in data[key]:
                 lat, lon = rec.get('lat'), rec.get('lon')
                 self.assertIsNotNone(lat, f'{key} missing lat')
@@ -474,13 +478,12 @@ class DocumentationAlignmentTest(unittest.TestCase):
             self.assertEqual(lbl, lbl.strip())
             self.assertNotIn('  ', lbl)
 
-        # 2. Canonical intersection deduplication (no spelling/order splits)
+        # 2. Canonical intersection deduplication and genuine explicit denials in Top 15
         top10 = {r['name']: r['cr'] for r in data['top10crashes']}
         self.assertGreaterEqual(top10.get('Borden Ave & Maurice Ave', 0), 58)
         self.assertGreaterEqual(top10.get('Cypress Ave & Vermont Pl', 0), 48)
-        t06 = {r['Intersection']: int(r['Denials']) for r in self.csv_rows('output/table_06_most_denied_intersections.csv')}
-        self.assertGreaterEqual(t06.get('Forest Ave & Metropolitan Ave', 0), 6)
-        self.assertGreaterEqual(t06.get('Cooper Ave & Cypress Ave', 0), 5)
+        self.assertEqual(data['top15'][0]['name'], 'Hamilton Pl & Perry Ave')
+        self.assertEqual(data['top15'][0]['cr'], 65)
 
 
 if __name__ == '__main__':

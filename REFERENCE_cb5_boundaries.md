@@ -72,12 +72,12 @@ SRTS records pass through two filtering layers:
 |------|--------|-------|
 | 1 | Resolved raw records (`cb=405`) | 2,170 |
 | 2 | After polygon boundary filter | 2,142 |
-| — | Excluded by polygon filter | 28 |
+| Excluded | Excluded by polygon filter | 28 |
 
-The 28 excluded records have coordinates that fall outside the official CB5 boundary geometry. **The polygon is the sole authority** (see `_load_cb5_srts_full()` in `generate_maps.py` and the SRTS preparation path in `generate_charts.py`).
+The 28 excluded records have coordinates that fall outside the official Queens CB 5 boundary geometry. **The polygon is the sole authority** (see `_load_cb5_srts_full()` in `generate_maps.py` and the SRTS preparation path in `generate_charts.py`).
 
 ## Sources
 
 - [Queens Community Board 5 Official Website](https://www.nyc.gov/site/queenscb5/about/about-qcb5.page)
-- NYC Department of City Planning (DCP) Bytes of the Big Apple: Community Districts (`nycd`, `BoroCD 405`) and street-name conventions (NYC DCP LION / Property Address Directory / GeoSearch); all 5,209 plotted map points cross-verified inside or within 50m of official DCP `BoroCD 405` (`0` out-of-district outliers).
-- NYC Open Data - Speed Reducer Tracking System (9n6h-pt9g)
+- NYC Department of City Planning (DCP) Bytes of the Big Apple: Community Districts (`nycd`, `BoroCD 405`) and street-name conventions (NYC DCP LION / Property Address Directory / GeoSearch); all 5,229 plotted map points cross-verified inside or within 50 meters of official DCP `BoroCD 405` (zero out-of-district outliers).
+- NYC Open Data: Speed Reducer Tracking System (9n6h-pt9g)

@@ -94,6 +94,7 @@ COLORS = {
     'citywide': '#B5882B',
     'denied': '#A63A32',
     'approved': '#3E7B57',
+    'neutral': '#8A7E66',
     'crash': '#4E6B84',
     'crash_alt': '#94ADC4',
 }
@@ -475,11 +476,16 @@ plt.rcParams.update({
 def _classify_outcome(status):
     if pd.isna(status):
         return 'unknown'
-    s = status.lower()
-    if 'denial' in s or ('engineering study completed' in s and 'approval' not in s):
+    s = str(status).lower()
+    if 'denial' in s:
         return 'denied'
-    if 'approval' in s or 'approved' in s or 'aps installed' in s or 'aps ranking' in s or 'aps design' in s:
+    if any(term in s for term in (
+        'approval', 'appoval', 'approved',
+        'aps installed', 'aps ranking', 'aps design',
+    )):
         return 'approved'
+    if 'engineering study completed' in s:
+        return 'completed_no_decision'
     return 'pending'
 
 
@@ -638,7 +644,7 @@ def load_and_prepare_data():
     cb5_studies['outcome'] = cb5_studies['statusdescription'].apply(_classify_outcome)
     cb5_studies['daterequested'] = pd.to_datetime(cb5_studies['daterequested'], errors='coerce')
     cb5_studies['year'] = cb5_studies['daterequested'].dt.year
-    cb5_resolved = cb5_studies[cb5_studies['outcome'].isin(['denied', 'approved'])]
+    cb5_resolved = cb5_studies[cb5_studies['outcome'].isin(['denied', 'approved', 'completed_no_decision'])]
     cb5_no_aps = cb5_resolved[cb5_resolved['requesttype'] != 'Accessible Pedestrian Signal']
 
     # --- SRTS ---
@@ -1340,9 +1346,9 @@ def _compute_before_after(data):
         after_inj = int(crash_injured[after_mask].sum())
 
         if before_crashes > 0:
-            pct_change = ((after_crashes - before_crashes) / before_crashes) * 100
+            pct_change = round(((after_crashes - before_crashes) / before_crashes) * 100, 1)
         elif after_crashes > 0:
-            pct_change = 100.0
+            pct_change = np.nan
         else:
             pct_change = 0.0
 
@@ -1357,7 +1363,7 @@ def _compute_before_after(data):
             'before_crashes': before_crashes,
             'after_crashes': after_crashes,
             'crash_change': after_crashes - before_crashes,
-            'pct_change': round(pct_change, 1),
+            'pct_change': pct_change,
             'before_injuries': before_inj,
             'after_injuries': after_inj,
             'latitude': lat,
@@ -1468,6 +1474,7 @@ def _export_map_json(signal_prox, srts_prox, cb5_crashes, data, before_after_df,
     sig_with_coords = signal_prox[signal_prox['latitude'].notna()]
     denied_signals = [_signal_rec(r) for _, r in sig_with_coords[sig_with_coords['outcome'] == 'denied'].iterrows()]
     approved_signals = [_signal_rec(r) for _, r in sig_with_coords[sig_with_coords['outcome'] == 'approved'].iterrows()]
+    completed_signals = [_signal_rec(r) for _, r in sig_with_coords[sig_with_coords['outcome'] == 'completed_no_decision'].iterrows()]
 
     # --- SRTS ---
     def _srts_rec(row):
@@ -1558,7 +1565,7 @@ def _export_map_json(signal_prox, srts_prox, cb5_crashes, data, before_after_df,
                 'bc': int(ba['before_crashes']),
                 'ac': int(ba['after_crashes']),
                 'chg': int(ba['crash_change']),
-                'pct': round(ba['pct_change'], 1),
+                'pct': None if pd.isna(ba['pct_change']) else round(float(ba['pct_change']), 1),
                 'bi': int(ba['before_injuries']),
                 'ai': int(ba['after_injuries']),
             })
@@ -1611,6 +1618,7 @@ def _export_map_json(signal_prox, srts_prox, cb5_crashes, data, before_after_df,
         'crashes': crashes_json,
         'deniedSignals': denied_signals,
         'approvedSignals': approved_signals,
+        'completedSignals': completed_signals,
         'deniedSrts': denied_srts,
         'approvedSrts': approved_srts,
         'aps': aps_json,
@@ -1701,16 +1709,22 @@ def prepare_map_layers(signal_prox, srts_prox, cb5_crashes, data=None):
 
     _sig_denied = signal_prox[signal_prox['outcome'] == 'denied']
     _sig_approved = signal_prox[signal_prox['outcome'] == 'approved']
+    _sig_completed = signal_prox[signal_prox['outcome'] == 'completed_no_decision']
     _srts_denied = srts_prox[srts_prox['outcome'] == 'denied']
     _srts_approved = srts_prox[srts_prox['outcome'] == 'approved']
     n_sig_denied = int(_sig_denied['latitude'].notna().sum())
     n_sig_approved = int(_sig_approved['latitude'].notna().sum())
+    n_sig_completed = int(_sig_completed['latitude'].notna().sum())
     n_srts_denied = int(_srts_denied['latitude'].notna().sum())
     n_srts_approved = int(_srts_approved['latitude'].notna().sum())
 
     crash_with_coords = cb5_crashes[cb5_crashes['latitude'].notna()].copy()
 
-    for outcome_label, subset in [('denied', _sig_denied), ('approved', _sig_approved)]:
+    for outcome_label, subset in [
+        ('denied', _sig_denied),
+        ('approved', _sig_approved),
+        ('completed (no public label)', _sig_completed),
+    ]:
         for _, row in subset.iterrows():
             if pd.isna(row['latitude']):
                 continue
@@ -1823,7 +1837,11 @@ def prepare_map_layers(signal_prox, srts_prox, cb5_crashes, data=None):
                 'findings', 'schoolname', 'visionzero',
                 'crashes_150m', 'injuries_150m', 'ped_injuries_150m', 'fatalities_150m',
                 'latitude', 'longitude']
-    for outcome_label, subset in [('denied', _sig_denied), ('approved', _sig_approved)]:
+    for outcome_label, subset in [
+        ('denied', _sig_denied),
+        ('approved', _sig_approved),
+        ('completed', _sig_completed),
+    ]:
         _exp = subset[subset['latitude'].notna()].copy()
         if len(_sig_enrich) > 0:
             _exp = _exp.merge(_sig_enrich, on='referencenumber', how='left', suffixes=('', '_orig'))
@@ -1869,6 +1887,7 @@ def prepare_map_layers(signal_prox, srts_prox, cb5_crashes, data=None):
     print(f"      map_layer_crashes.csv ({len(_crash_export):,} rows)")
     print(f"      map_layer_denied_signals.csv ({n_sig_denied:,} rows)")
     print(f"      map_layer_approved_signals.csv ({n_sig_approved:,} rows)")
+    print(f"      map_layer_completed_signals.csv ({n_sig_completed:,} rows)")
     print(f"      map_layer_denied_speed_bumps.csv ({n_srts_denied:,} rows)")
     print(f"      map_layer_approved_speed_bumps.csv ({n_srts_approved:,} rows)")
     if n_aps > 0:
@@ -1886,63 +1905,103 @@ def prepare_map_layers(signal_prox, srts_prox, cb5_crashes, data=None):
 # Step 4: Static Charts (Matplotlib)
 # ============================================================
 
-def _draw_proximity_panel(df, title_prefix, filename, chart_label):
-    """Draw a single-panel crash proximity chart for denied and approved records."""
+def _draw_proximity_panel(df, title_prefix, filename, chart_label, include_completed=False):
+    """Draw a single-panel crash proximity chart for signal study or speed bump outcomes."""
     metrics = ['crashes_150m', 'injuries_150m', 'ped_injuries_150m']
     metric_labels = ['Crashes', 'Injuries', 'Ped. Injuries']
 
     geocoded = df[df['latitude'].notna()]
     denied = geocoded[geocoded['outcome'] == 'denied']
     approved = geocoded[geocoded['outcome'] == 'approved']
+    completed = geocoded[geocoded['outcome'] == 'completed_no_decision'] if include_completed else geocoded.iloc[0:0]
 
     fig, ax = plt.subplots(figsize=(10, 6))
 
     x = np.arange(len(metrics))
-    width = 0.35
+    if include_completed and len(completed) > 0:
+        width = 0.25
+        denied_medians = [denied[m].median() for m in metrics]
+        approved_medians = [approved[m].median() for m in metrics]
+        completed_medians = [completed[m].median() for m in metrics]
 
-    denied_medians = [denied[m].median() for m in metrics]
-    approved_medians = [approved[m].median() for m in metrics]
+        bars1 = ax.bar(x - width, denied_medians, width,
+                       label=f'Explicitly denied (n={len(denied)})',
+                       color=COLORS['denied'], edgecolor='black', zorder=3)
+        bars2 = ax.bar(x, approved_medians, width,
+                       label=f'Explicitly approved (n={len(approved)})',
+                       color=COLORS['approved'], edgecolor='black', zorder=3)
+        bars3 = ax.bar(x + width, completed_medians, width,
+                       label=f'Completed, no public label (n={len(completed)})',
+                       color=COLORS['neutral'], edgecolor='black', zorder=3)
+        bar_groups = [bars1, bars2, bars3]
+        n_total = len(denied) + len(approved) + len(completed)
+    else:
+        width = 0.35
+        denied_medians = [denied[m].median() for m in metrics]
+        approved_medians = [approved[m].median() for m in metrics]
 
-    bars1 = ax.bar(x - width/2, denied_medians, width,
-                   label=f'Denied (n={len(denied)})',
-                   color=COLORS['denied'], edgecolor='black', zorder=3)
-    bars2 = ax.bar(x + width/2, approved_medians, width,
-                   label=f'Approved (n={len(approved)})',
-                   color=COLORS['approved'], edgecolor='black', zorder=3)
+        bars1 = ax.bar(x - width/2, denied_medians, width,
+                       label=f'Denied (n={len(denied)})',
+                       color=COLORS['denied'], edgecolor='black', zorder=3)
+        bars2 = ax.bar(x + width/2, approved_medians, width,
+                       label=f'Approved (n={len(approved)})',
+                       color=COLORS['approved'], edgecolor='black', zorder=3)
+        bar_groups = [bars1, bars2]
+        n_total = len(denied) + len(approved)
 
-    for bars in [bars1, bars2]:
+    max_val = 0.0
+    for bars in bar_groups:
         for bar in bars:
             val = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2, val + 0.2,
+            max_val = max(max_val, val)
+            ax.text(bar.get_x() + bar.get_width()/2, val + 0.4,
                     f'{val:.1f}', ha='center', va='bottom',
                     fontsize=9, fontweight='bold')
 
     ax.set_xticks(x)
     ax.set_xticklabels(metric_labels, fontsize=10)
     ax.set_ylabel('Median Count within 150m', fontweight='bold')
-    ax.set_title(f'Crash Proximity: Denied and Approved {title_prefix}\n(n={len(denied)+len(approved):,}, Median Crash Metrics, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    ax.set_ylim(0, max_val * 1.24 if max_val > 0 else 10)
+    ax.set_title(
+        f'Crash proximity by outcome: {title_prefix}\n'
+        f'(n={n_total:,}, Median Crash Metrics, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+        fontweight='bold', fontsize=12)
     ax.legend(loc='upper right')
     ax.xaxis.grid(False)
 
     denied_crashes = denied['crashes_150m'].dropna()
     approved_crashes = approved['crashes_150m'].dropna()
+    completed_crashes = completed['crashes_150m'].dropna()
     if len(denied_crashes) > 0 and len(approved_crashes) > 0:
-        U, p = _mann_whitney_u(denied_crashes, approved_crashes)
-        sig_text = f'p={p:.4f}' if p >= 0.0001 else 'p<0.0001'
-        if p < 0.05:
-            sig_text += ' *'
+        _, p_da = _mann_whitney_u(denied_crashes, approved_crashes)
+        sig_da = f'p={p_da:.4f}' if p_da >= 0.0001 else 'p<0.0001'
+        if p_da < 0.05:
+            sig_da += ' *'
+        if include_completed and len(completed_crashes) > 0:
+            _, p_ca = _mann_whitney_u(completed_crashes, approved_crashes)
+            sig_ca = f'p={p_ca:.4f}' if p_ca >= 0.0001 else 'p<0.0001'
+            if p_ca < 0.05:
+                sig_ca += ' *'
+            note_text = (
+                f'Mann-Whitney U (150m crashes):\n'
+                f'Denied and Approved: {sig_da}\n'
+                f'Completed (no label) and Approved: {sig_ca}'
+            )
+            ann_y = 0.72
+        else:
+            note_text = f'Mann-Whitney U ({sig_da})'
+            ann_y = 0.80
         ax.annotate(
-            f'Mann-Whitney U ({sig_text})',
-            xy=(0.98, 0.82), xycoords='axes fraction',
-            ha='right', fontsize=9, style='italic',
-            bbox=dict(boxstyle='round', facecolor='lightyellow', edgecolor='gray', alpha=0.9)
+            note_text,
+            xy=(0.98, ann_y), xycoords='axes fraction',
+            ha='right', va='top', fontsize=8.5, style='italic',
+            bbox=dict(boxstyle='round', facecolor='#F8F7F4', edgecolor='#BAC6D3', alpha=0.95)
         )
 
-    fig.text(0.01, -0.02,
-             'Source: NYC Open Data — 150m radius (~1.5 blocks, Vision Zero standard)\n'
-             f'Crash data: injury and fatal crashes [{STUDY_START_YEAR}–{LAST_COMPLETE_YEAR}], Motor Vehicle Collisions [h9gi-nx95]',
-             ha='left', fontsize=9, style='italic', color='#333333')
+    fig.text(0.01, -0.03,
+             'Source: NYC Open Data: 150m radius (approx. 1.5 blocks, Vision Zero standard)\n'
+             f'Crash data: injury and fatal crashes ({STUDY_START_YEAR}–{LAST_COMPLETE_YEAR}), Motor Vehicle Collisions (h9gi-nx95)',
+             ha='left', fontsize=8.5, style='italic', color='#333333')
 
     plt.tight_layout()
     plt.savefig(f'{OUTPUT_DIR}/{filename}', dpi=300,
@@ -1954,12 +2013,14 @@ def _draw_proximity_panel(df, title_prefix, filename, chart_label):
 def chart_09_crash_proximity(signal_prox, srts_prox):
     """Chart 09 + 09a: Crash Proximity — split into individual panels."""
     print("  Generating Chart 09: Signal Study Crash Proximity...")
-    _draw_proximity_panel(signal_prox, 'Signal Study Locations',
-                          'chart_09_crash_proximity_analysis.png', '09')
+    _draw_proximity_panel(signal_prox, 'Queens CB 5 signal studies',
+                          'chart_09_crash_proximity_analysis.png', '09',
+                          include_completed=True)
 
     print("  Generating Chart 09a: Speed Bump Crash Proximity...")
-    _draw_proximity_panel(srts_prox, 'Speed Bump Locations',
-                          'chart_09a_srts_crash_proximity.png', '09a')
+    _draw_proximity_panel(srts_prox, 'Queens CB 5 speed bumps',
+                          'chart_09a_srts_crash_proximity.png', '09a',
+                          include_completed=False)
 
 
 def _normalize_intersection(street_a, street_b):
@@ -2056,12 +2117,12 @@ def chart_09b_top_denied_by_crashes(signal_prox):
     ax.set_yticks(y)
     ax.set_yticklabels(top15_rev['label'], fontsize=9)
     ax.set_xlabel('Crashes within 150m', fontweight='bold')
-    ax.set_title(f'Top 15 Denied Signal Study Intersections by Nearby Crash Count\n(150m Radius, n={n_unique:,} unique denied intersections, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    ax.set_title(f'Top 15 explicitly denied signal study intersections by nearby crashes\n(150m Radius, n={n_unique:,} unique explicitly denied intersections, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+                 fontweight='bold', fontsize=11.5)
     ax.yaxis.grid(False)
 
     fig.text(0.01, -0.02,
-             'Source: NYC Open Data — Signal Studies [w76s-c5u4], Motor Vehicle Collisions [h9gi-nx95]',
+             'Source: NYC Open Data: Signal Studies (w76s-c5u4), Motor Vehicle Collisions (h9gi-nx95)',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -2103,13 +2164,13 @@ def chart_09c_top_denied_by_injuries(signal_prox):
     ax.set_yticks(y)
     ax.set_yticklabels(top15_inj_rev['label'], fontsize=9)
     ax.set_xlabel('Persons Injured within 150m', fontweight='bold')
-    ax.set_title(f'Top 15 Denied Signal Study Intersections by Nearby Injuries\n(150m Radius, n={n_unique:,} unique denied intersections, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    ax.set_title(f'Top 15 explicitly denied signal study intersections by nearby injuries\n(150m Radius, n={n_unique:,} unique explicitly denied intersections, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+                 fontweight='bold', fontsize=11.5)
     ax.yaxis.grid(False)
     ax.legend(loc='lower right', fontsize=8, framealpha=0.9)
 
     fig.text(0.01, -0.02,
-             'Source: NYC Open Data — Signal Studies [w76s-c5u4], Motor Vehicle Collisions [h9gi-nx95]',
+             'Source: NYC Open Data: Signal Studies (w76s-c5u4), Motor Vehicle Collisions (h9gi-nx95)',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -2208,10 +2269,10 @@ def chart_15_srts_funnel():
                          bbox=dict(boxstyle='round,pad=0.35', facecolor='#F8F7F4',
                                    edgecolor='#DCE2E8', alpha=0.95))
 
-    fig.suptitle(f'QCB5 DOT-Approved Speed Bumps: Post-Approval Outcomes\n(n={n_total:,}, {min_yr}–{max_yr})',
+    fig.suptitle(f'Queens CB 5 DOT-approved speed bumps: post-approval outcomes\n(n={n_total:,}, {min_yr}–{max_yr})',
                  fontweight='bold', fontsize=14, y=1.02)
     fig.text(0.01, -0.03,
-             'Source: NYC Open Data — Speed Reducer Tracking System [9n6h-pt9g] | "Feasible" = DOT engineering approval\n'
+             'Source: NYC Open Data: Speed Reducer Tracking System (9n6h-pt9g) | "Feasible" = DOT engineering approval\n'
              'Cancelled/Rejected and Closed per DOT projectstatus field',
              ha='left', fontsize=9, style='italic', color='#333333')
 
@@ -2273,10 +2334,13 @@ def save_data_tables(signal_prox, srts_prox):
     table_09 = table_09.rename(columns={'source_file': 'Source File'})
     table_09.to_csv(f'{OUTPUT_DIR}/table_09_crash_proximity_by_location.csv', index=False)
 
-    # Table 09b: Aggregate comparison — denied and approved
+    # Table 09b: Aggregate comparison — explicitly denied, explicitly approved, and completed (no public decision)
     rows = []
-    for dataset_label, df in [('Signal Studies', signal_prox), ('SRTS', srts_prox)]:
-        for outcome in ['denied', 'approved']:
+    for dataset_label, df, outcomes in [
+        ('Signal Studies', signal_prox, ['denied', 'approved', 'completed_no_decision']),
+        ('SRTS', srts_prox, ['denied', 'approved']),
+    ]:
+        for outcome in outcomes:
             subset = df[(df['outcome'] == outcome) & df['crashes_150m'].notna()]
             if len(subset) == 0:
                 continue
@@ -2294,14 +2358,19 @@ def save_data_tables(signal_prox, srts_prox):
 
     table_09b = pd.DataFrame(rows)
 
-    # Add p-values
+    # Add Mann-Whitney U p-values (each group compared to Approved within dataset)
     for dataset_label, df in [('Signal Studies', signal_prox), ('SRTS', srts_prox)]:
         denied = df[(df['outcome'] == 'denied') & df['crashes_150m'].notna()]['crashes_150m']
         approved = df[(df['outcome'] == 'approved') & df['crashes_150m'].notna()]['crashes_150m']
+        completed = df[(df['outcome'] == 'completed_no_decision') & df['crashes_150m'].notna()]['crashes_150m']
         if len(denied) > 0 and len(approved) > 0:
-            _, p = _mann_whitney_u(denied, approved)
-            mask = table_09b['Dataset'] == dataset_label
-            table_09b.loc[mask, 'Mann-Whitney p-value (crashes)'] = round(p, 6)
+            _, p_da = _mann_whitney_u(denied, approved)
+            mask = (table_09b['Dataset'] == dataset_label) & (table_09b['Outcome'].isin(['denied', 'approved']))
+            table_09b.loc[mask, 'Mann-Whitney p-value (crashes)'] = round(p_da, 6)
+        if len(completed) > 0 and len(approved) > 0:
+            _, p_ca = _mann_whitney_u(completed, approved)
+            mask_c = (table_09b['Dataset'] == dataset_label) & (table_09b['Outcome'] == 'completed_no_decision')
+            table_09b.loc[mask_c, 'Mann-Whitney p-value (crashes)'] = round(p_ca, 6)
 
     table_09b['Source Dataset'] = table_09b['Dataset'].apply(
         lambda d: 'data_cb5_signal_studies.csv' if d == 'Signal Studies'
@@ -2359,12 +2428,12 @@ def generate_data_bundle():
         'canonical_map': 'map_02_interactive_explorer.html',
         'map_data': 'map_data.json',
         'summary_charts': [
-            {'file': 'chart_01d_denied_vs_approved.png', 'title': 'QCB5 Signal Study Outcomes: Denied and Approved'},
-            {'file': 'chart_03b_signal_denial_rates.png', 'title': 'QCB5 and Citywide Signal Study Denial Rates by Year'},
-            {'file': 'chart_03d_srts_denial_rates.png', 'title': 'QCB5 and Citywide Speed Bump Denial Rates by Year'},
-            {'file': 'chart_05b_denial_reasons.png', 'title': 'QCB5 Speed Bump Denial Reasons'},
-            {'file': 'chart_09_crash_proximity_analysis.png', 'title': 'Crash Proximity: Denied and Approved Signal Study Locations'},
-            {'file': 'chart_15_srts_funnel.png', 'title': 'QCB5 DOT-Approved Speed Bumps: Post-Approval Outcomes'},
+            {'file': 'chart_01d_denied_vs_approved.png', 'title': 'Queens CB 5 signal study outcomes by public status'},
+            {'file': 'chart_03b_signal_denial_rates.png', 'title': 'Queens CB 5 and citywide explicit signal study denial rates by year'},
+            {'file': 'chart_03d_srts_denial_rates.png', 'title': 'Queens CB 5 and citywide speed bump denial rates by year'},
+            {'file': 'chart_05b_denial_reasons.png', 'title': 'Queens CB 5 speed bump denial reasons'},
+            {'file': 'chart_09_crash_proximity_analysis.png', 'title': 'Crash proximity by outcome: Queens CB 5 signal studies'},
+            {'file': 'chart_15_srts_funnel.png', 'title': 'Queens CB 5 DOT-approved speed bumps: post-approval outcomes'},
         ],
     }
     with open(os.path.join(OUTPUT_DIR, 'curated_charts.json'), 'w', encoding='utf-8') as cf:

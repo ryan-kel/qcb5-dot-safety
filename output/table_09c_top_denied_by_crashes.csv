@@ -1,26 +1,26 @@
 Rank,reference_id,location_name,dataset,request_type,request_year,Source File,latitude,longitude,crashes_150m,injuries_150m,ped_injuries_150m,fatalities_150m
-1,CQ21-1110B,Borden Ave & Maurice Ave,Signal Study,Left Turn Arrow/Signal,2021,data_cb5_signal_studies.csv,40.727733,-73.906731,120,188,4,4.0
-2,CQ20-2348B,69 Pl & Grand Ave,Signal Study,Traffic Signal,2020,data_cb5_signal_studies.csv,40.72648,-73.89442,91,127,18,1.0
-3,CQ24-0154B,Borden Ave & Grand Ave,Signal Study,Left Turn Arrow/Signal,2024,data_cb5_signal_studies.csv,40.725635,-73.895856,88,133,16,1.0
-4,CQ21-2789B,Aubrey Ave & Metropolitan Ave,Signal Study,Traffic Signal,2021,data_cb5_signal_studies.csv,40.711994,-73.86073,70,105,5,0.0
-5,CQ23-0751B,Bleecker St & Fresh Pond Rd,Signal Study,Left Turn Arrow/Signal,2023,data_cb5_signal_studies.csv,40.711903,-73.90019,69,79,18,1.0
-6,CQ23-0750B,61 St & Metropolitan Ave,Signal Study,Left Turn Arrow/Signal,2023,data_cb5_signal_studies.csv,40.712757,-73.90225,65,76,20,0.0
-7,CQ22-1495,Hamilton Pl & Perry Ave,Signal Study,All-Way Stop,2022,data_cb5_signal_studies.csv,40.724888,-73.89899,65,95,5,0.0
-8,CQ20-0698B,60 St & Metropolitan Ave,Signal Study,Traffic Signal,2020,data_cb5_signal_studies.csv,40.7129023175027,-73.906077007385,64,75,19,0.0
-9,CQ22-0432B,Cooper Ave & Cypress Ave,Signal Study,Leading Pedestrian Interval,2022,data_cb5_signal_studies.csv,40.694107,-73.89737,61,76,12,0.0
-10,CQ24-2047,69 Ave & Onderdonk Ave,Signal Study,All-Way Stop,2024,data_cb5_signal_studies.csv,40.70123,-73.902565,60,69,15,1.0
-11,CQ22-1132,Cypress Ave & Vermont Pl,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.691433,-73.89063,59,85,2,0.0
-12,CQ22-0218,81 Rd & Myrtle Ave,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.70337374346303,-73.85939346916709,54,79,4,0.0
-13,CQ25-0172,Cypress Ave & Putnam Ave,Signal Study,All-Way Stop,2025,data_cb5_signal_studies.csv,40.700367,-73.906624,52,56,13,0.0
-14,CQ24-0508B,81 Rd & Woodhaven Blvd,Signal Study,Left Turn Arrow/Signal,2024,data_cb5_signal_studies.csv,40.70456,-73.856735,50,78,0,0.0
-15,CQ24-1255B,80 St & Cooper Ave,Signal Study,Traffic Signal,2024,data_cb5_signal_studies.csv,40.709415,-73.87022,48,55,9,0.0
-16,CQ21-0387B,Forest Ave & Myrtle Ave,Signal Study,Traffic Signal Removal,2021,data_cb5_signal_studies.csv,40.700497,-73.90021,48,58,20,0.0
-17,CQ22-1673B,69 St & Eliot Ave,Signal Study,Left Turn Arrow/Signal,2022,data_cb5_signal_studies.csv,40.71946,-73.89117,47,60,12,1.0
-18,CQ25-2943B,53 St & Flushing Ave,Signal Study,Traffic Signal,2025,data_cb5_signal_studies.csv,40.714424,-73.914246,44,52,4,0.0
-19,CQ20-1355B,Fresh Pond Rd & Putnam Ave,Signal Study,Traffic Signal,2020,data_cb5_signal_studies.csv,40.706497,-73.89695,44,59,18,0.0
-20,CQ22-1863B,Grand Ave & Maspeth Ave,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.7228,-73.90182,43,44,5,1.0
-21,CQ20-1068,Myrtle Ave & Summerfield St,Signal Study,All-Way Stop,2020,data_cb5_signal_studies.csv,40.70052,-73.897962,42,53,17,1.0
-22,CQ20-0551B,Eliot Ave & Fresh Pond Rd,Signal Study,Leading Pedestrian Interval,2020,data_cb5_signal_studies.csv,40.714622,-73.90117,42,50,9,2.0
-23,CQ24-2501B,Myrtle Ave & St Nicholas Ave,Signal Study,Traffic Signal,2024,data_cb5_signal_studies.csv,40.69984,-73.90868,40,43,12,0.0
-24,CQ22-1228,69 Pl & Queens Midtown Expy,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.72618992958762,-73.89237629589852,39,59,1,0.0
-25,CQ22-1051B,64 St & Myrtle Ave,Signal Study,Leading Pedestrian Interval,2022,data_cb5_signal_studies.csv,40.700964,-73.89245299999999,37,44,11,0.0
+1,CQ22-1495,Hamilton Pl & Perry Ave,Signal Study,All-Way Stop,2022,data_cb5_signal_studies.csv,40.724888,-73.89899,65,95,5,0.0
+2,CQ24-2047,69 Ave & Onderdonk Ave,Signal Study,All-Way Stop,2024,data_cb5_signal_studies.csv,40.70123,-73.902565,60,69,15,1.0
+3,CQ22-1132,Cypress Ave & Vermont Pl,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.691433,-73.89063,59,85,2,0.0
+4,CQ22-0218,81 Rd & Myrtle Ave,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.70337374346303,-73.85939346916709,54,79,4,0.0
+5,CQ25-0172,Cypress Ave & Putnam Ave,Signal Study,All-Way Stop,2025,data_cb5_signal_studies.csv,40.700367,-73.906624,52,56,13,0.0
+6,CQ20-1068,Myrtle Ave & Summerfield St,Signal Study,All-Way Stop,2020,data_cb5_signal_studies.csv,40.70052,-73.897962,42,53,17,1.0
+7,CQ22-0657,60 Dr & 69 St,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.72021,-73.89178,40,49,9,1.0
+8,CQ22-1228,69 Pl & Queens Midtown Expy,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.72618992958762,-73.89237629589852,39,59,1,0.0
+9,CQ20-2281,Flushing Ave & Metropolitan Ave,Signal Study,Traffic Signal,2020,data_cb5_signal_studies.csv,40.713295,-73.916238,36,47,1,0.0
+10,CQ22-3501,60 Ave & 69 St,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.72143,-73.892746,34,41,1,0.0
+11,CQ23-2241,65 Pl & Jay Ave,Signal Study,Traffic Signal,2023,data_cb5_signal_studies.csv,40.7267,-73.90034,34,46,3,1.0
+12,CQ20-2167,58 Ave & 79 St,Signal Study,All-Way Stop,2020,data_cb5_signal_studies.csv,40.72779360283702,-73.88155395951152,34,56,0,0.0
+13,CQ24-0468,69 Ln & Caldwell Ave,Signal Study,Traffic Signal,2024,data_cb5_signal_studies.csv,40.724839,-73.892293,33,47,1,0.0
+14,CQ22-1778,67 Ave & Fresh Pond Rd,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.705765,-73.896576,31,33,17,0.0
+15,CQ24-1014,68 Ave & Forest Ave,Signal Study,All-Way Stop,2024,data_cb5_signal_studies.csv,40.703663,-73.90152,30,33,9,0.0
+16,CQ23-3628,64 St & Woodbine St,Signal Study,All-Way Stop,2023,data_cb5_signal_studies.csv,40.70776,-73.897565,30,43,8,0.0
+17,CQ25-3586,84 Pl & Dry Harbor Rd,Signal Study,All-Way Stop,2025,data_cb5_signal_studies.csv,40.72372284800172,-73.87067006209926,30,36,6,0.0
+18,CQ23-0515,71 Pl & Cooper Ave,Signal Study,All-Way Stop,2023,data_cb5_signal_studies.csv,40.702625,-73.8794,30,42,10,0.0
+19,CQ22-3326,70 Ave & Cypress Hills St,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.702778,-73.89457,26,33,8,0.0
+20,CQ24-1569,65 St & Cooper Ave,Signal Study,All-Way Stop,2024,data_cb5_signal_studies.csv,40.69855,-73.8893,26,37,2,0.0
+21,CQ23-3380,64 Pl & 74 Ave,Signal Study,All-Way Stop,2023,data_cb5_signal_studies.csv,40.700333,-73.89145,25,29,9,0.0
+22,CQ21-0791,55 Ave & 69 St,Signal Study,All-Way Stop,2021,data_cb5_signal_studies.csv,40.727787,-73.89551,25,30,5,0.0
+23,CQ23-3043,69 St & Cooper Ave,Signal Study,All-Way Stop,2023,data_cb5_signal_studies.csv,40.70086,-73.882454,24,29,6,0.0
+24,CQ22-1088,Madison St & Wyckoff Ave,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.698677,-73.90954,23,28,8,0.0
+25,CQ22-0451,61 St & Myrtle Ave,Signal Study,Traffic Signal,2022,data_cb5_signal_studies.csv,40.700826,-73.894236,23,26,6,0.0

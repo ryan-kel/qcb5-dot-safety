@@ -9,8 +9,8 @@ CQ21-1868,All-Way Stop,69 St,52 Ave,2021-08-27T00:00:00.000,2024-03-25,21.2,0,0,
 CQ21-1545,All-Way Stop,Fairview Ave,Palmetto St,2021-07-23T00:00:00.000,2022-05-19,24.0,4,3,-1,-25.0,4,3,40.70592,-73.90452,data_cb5_signal_studies.csv
 CQ21-1538,All-Way Stop,84 St,78 Ave,2021-07-22T00:00:00.000,2022-05-02,24.0,0,0,0,0.0,0,0,40.70667,-73.865206,data_cb5_signal_studies.csv
 CQ21-1143,Traffic Signal,Cooper Ave,60 Ln,2021-06-04T00:00:00.000,2022-05-23,24.0,4,3,-1,-25.0,4,4,40.6965692144966,-73.8945563503407,data_cb5_signal_studies.csv
-CQ21-0749,Traffic Signal,69 Ln,Long Island Expy,2021-04-20T00:00:00.000,2023-06-01,24.0,0,1,1,100.0,0,1,40.73248713329137,-73.89772588651475,data_cb5_signal_studies.csv
+CQ21-0749,Traffic Signal,69 Ln,Long Island Expy,2021-04-20T00:00:00.000,2023-06-01,24.0,0,1,1,,0,1,40.73248713329137,-73.89772588651475,data_cb5_signal_studies.csv
 CQ21-0194,All-Way Stop,Palmetto St,60 Pl,2021-01-29T00:00:00.000,2021-09-02,20.0,4,4,0,0.0,4,4,40.70767,-73.901054,data_cb5_signal_studies.csv
 CQ20-2303,Traffic Signal,65 Dr,70 St,2020-11-09T00:00:00.000,2022-02-10,24.0,1,4,3,300.0,2,5,40.715369,-73.88653999999998,data_cb5_signal_studies.csv
-CQ20-1328,All-Way Stop,Gates Ave,Grandview Ave,2020-07-13T00:00:00.000,2020-10-08,9.2,0,2,2,100.0,0,2,40.70755,-73.90404,data_cb5_signal_studies.csv
+CQ20-1328,All-Way Stop,Gates Ave,Grandview Ave,2020-07-13T00:00:00.000,2020-10-08,9.2,0,2,2,,0,2,40.70755,-73.90404,data_cb5_signal_studies.csv
 CQ20-0745,All-Way Stop,Catalpa Ave,62 St,2020-02-24T00:00:00.000,2022-03-02,24.0,11,8,-3,-27.3,16,8,40.704178,-73.89481,data_cb5_signal_studies.csv

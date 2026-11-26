@@ -73,6 +73,7 @@ COLORS = {
     'cb5_highlight': '#132230', # Deep ink — CB5 bar in ranked comparisons
     'denied': '#A63A32',       # Muted crimson — denial-themed bars (unified w/ maps)
     'approved': '#3E7B57',     # Civic green — approval-themed bars (unified w/ maps)
+    'neutral': '#8A7E66',      # Warm slate-taupe — completed without public decision label
     'avg_line': '#B5882B',     # Editorial gold dashed — citywide average reference lines
     'crash': '#4E6B84',        # Slate-navy — crash data (unified w/ maps)
     'crash_alt': '#94ADC4',    # Light slate-blue — injury data (unified w/ maps)
@@ -161,10 +162,18 @@ def prepare_data(signal_studies, srts, crashes, cb5_studies):
     """Prepare and filter datasets."""
 
     def classify_outcome(status):
-        if pd.isna(status): return 'unknown'
-        s = status.lower()
-        if 'denial' in s or ('engineering study completed' in s and 'approval' not in s): return 'denied'
-        if 'approval' in s or 'approved' in s or 'aps installed' in s or 'aps ranking' in s or 'aps design' in s: return 'approved'
+        if pd.isna(status):
+            return 'unknown'
+        s = str(status).lower()
+        if 'denial' in s:
+            return 'denied'
+        if any(term in s for term in (
+            'approval', 'appoval', 'approved',
+            'aps installed', 'aps ranking', 'aps design',
+        )):
+            return 'approved'
+        if 'engineering study completed' in s:
+            return 'completed_no_decision'
         return 'pending'
 
     # Process signal studies
@@ -181,16 +190,20 @@ def prepare_data(signal_studies, srts, crashes, cb5_studies):
     srts['requestdate'] = pd.to_datetime(srts['requestdate'], errors='coerce')
     srts['year'] = srts['requestdate'].dt.year
 
-    # All non-APS records (for volume counts and n= reconciliation: 499 - 65 APS = 434)
+    # All non-APS records (for volume counts)
     signal_no_aps = signal_studies[signal_studies['requesttype'] != 'Accessible Pedestrian Signal']
     cb5_no_aps = cb5_studies[cb5_studies['requesttype'] != 'Accessible Pedestrian Signal']
 
-    # Resolved non-APS (for rate calculations only — excludes pending)
+    # Explicit public decisions only (denied or approved) — denominator for explicit denial/approval rates
     signal_resolved = signal_studies[signal_studies['outcome'].isin(['denied', 'approved'])]
     signal_resolved_no_aps = signal_resolved[signal_resolved['requesttype'] != 'Accessible Pedestrian Signal']
 
     cb5_resolved = cb5_studies[cb5_studies['outcome'].isin(['denied', 'approved'])]
     cb5_resolved_no_aps = cb5_resolved[cb5_resolved['requesttype'] != 'Accessible Pedestrian Signal']
+
+    # All closed non-APS studies (includes neutral Engineering Study Completed closures)
+    signal_closed_no_aps = signal_no_aps[signal_no_aps['outcome'].isin(['denied', 'approved', 'completed_no_decision'])]
+    cb5_closed_no_aps = cb5_no_aps[cb5_no_aps['outcome'].isin(['denied', 'approved', 'completed_no_decision'])]
 
     srts_resolved = srts[srts['segmentstatusdescription'].isin(['Not Feasible', 'Feasible'])]
     cb5_srts_raw = srts_resolved[srts_resolved['cb_num'] == 405]
@@ -219,9 +232,11 @@ def prepare_data(signal_studies, srts, crashes, cb5_studies):
         'signal_studies': signal_studies,
         'signal_no_aps': signal_no_aps,
         'signal_resolved_no_aps': signal_resolved_no_aps,
+        'signal_closed_no_aps': signal_closed_no_aps,
         'cb5_studies': cb5_studies,
         'cb5_no_aps': cb5_no_aps,
         'cb5_resolved_no_aps': cb5_resolved_no_aps,
+        'cb5_closed_no_aps': cb5_closed_no_aps,
         'srts': srts,
         'srts_resolved': srts_resolved,
         'cb5_srts': cb5_srts,
@@ -549,40 +564,49 @@ def chart_01c_cb5_requests_by_type(data):
 # ============================================================
 
 def chart_01d_signal_outcomes(data):
-    """Chart 01d: QCB5 signal study outcomes, denied and approved."""
+    """Chart 01d: Queens CB 5 signal study outcomes across all three public closure statuses."""
     print("  Generating Chart 01d: Signal Study Outcomes...")
 
-    cb5_resolved_no_aps = data['cb5_resolved_no_aps']
-    sig = cb5_resolved_no_aps[cb5_resolved_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
-    sig_denied = (sig['outcome'] == 'denied').sum()
-    sig_approved = (sig['outcome'] == 'approved').sum()
-    sig_n = len(sig)
+    cb5_closed_no_aps = data['cb5_closed_no_aps']
+    sig = cb5_closed_no_aps[cb5_closed_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
+    sig_denied = int((sig['outcome'] == 'denied').sum())
+    sig_approved = int((sig['outcome'] == 'approved').sum())
+    sig_completed = int((sig['outcome'] == 'completed_no_decision').sum())
+    sig_explicit_n = sig_denied + sig_approved
+    sig_closed_n = len(sig)
 
     fig, ax = plt.subplots(figsize=(10, 6))
 
-    categories = ['Denied', 'Approved']
-    bar_colors = [COLORS['denied'], COLORS['approved']]
-    sig_vals = [sig_denied, sig_approved]
+    categories = ['Explicitly\ndenied', 'Explicitly\napproved', 'Completed\n(no public label)']
+    bar_colors = [COLORS['denied'], COLORS['approved'], COLORS['neutral']]
+    sig_vals = [sig_denied, sig_approved, sig_completed]
 
     bars = ax.bar(categories, sig_vals, color=bar_colors, edgecolor='black', zorder=3)
     for bar, val in zip(bars, sig_vals):
-        ax.text(bar.get_x() + bar.get_width()/2, val + 2,
+        ax.text(bar.get_x() + bar.get_width()/2, val + 3,
                 str(val), ha='center', va='bottom', fontweight='bold', fontsize=11)
 
-    sig_approval_rate = sig_approved / sig_n * 100 if sig_n > 0 else 0
-    ax.set_title(f'QCB5 Signal Study Outcomes: Denied and Approved\n(Excl. APS, n={sig_n:,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    sig_approval_rate = sig_approved / sig_explicit_n * 100 if sig_explicit_n > 0 else 0
+    sig_denial_rate = sig_denied / sig_explicit_n * 100 if sig_explicit_n > 0 else 0
+    ax.set_title(
+        f'Queens CB 5 signal study outcomes by public status\n'
+        f'(Excl. APS, n={sig_closed_n:,} closed studies, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+        fontweight='bold', fontsize=12)
     ax.set_ylabel('Number of Requests', fontweight='bold')
+    ax.set_ylim(0, max(sig_vals) * 1.2)
     ax.xaxis.grid(False)
     ax.annotate(
-        f'Approval rate: {sig_approval_rate:.1f}%',
+        f'Explicit decisions (n={sig_explicit_n:,}):\n'
+        f'Denied: {sig_denial_rate:.1f}% | Approved: {sig_approval_rate:.1f}%\n'
+        f'No public decision label: {sig_completed:,}',
         xy=(0.98, 0.95), xycoords='axes fraction', ha='right', va='top',
-        fontsize=10, bbox=dict(boxstyle='round', facecolor='lightyellow',
-                               edgecolor='gray', alpha=0.9))
+        fontsize=9.5, bbox=dict(boxstyle='round', facecolor='#F8F7F4',
+                                edgecolor='#BAC6D3', alpha=0.95))
 
-    fig.text(0.01, -0.02,
-             'Source: NYC Open Data — Signal Studies [w76s-c5u4]',
-             ha='left', fontsize=9, style='italic', color='#333333')
+    fig.text(0.01, -0.04,
+             'Source: NYC Open Data: Signal Studies (w76s-c5u4). "Completed (no public label)" reflects DOT status\n'
+             '"Engineering Study Completed (Signals Engineering)", which covers LPI, Left Turn, and some Traffic Signal studies.',
+             ha='left', fontsize=8.5, style='italic', color='#4D5E6D')
 
     plt.tight_layout()
     plt.savefig(f'{OUTPUT_DIR}/chart_01d_denied_vs_approved.png', dpi=300,
@@ -590,21 +614,21 @@ def chart_01d_signal_outcomes(data):
     plt.close()
     print("  Chart 01d saved.")
 
-    return sig_denied, sig_approved, sig_approval_rate
+    return sig_denied, sig_approved, sig_completed, sig_approval_rate
 
 
 # ============================================================
-# Chart 01e: QCB5 Speed Bump Outcomes: Denied and Approved
+# Chart 01e: Queens CB 5 Speed Bump Outcomes: Denied and Approved
 # ============================================================
 
 def chart_01e_srts_outcomes(data):
-    """Chart 01e: QCB5 speed bump outcomes, denied and approved."""
+    """Chart 01e: Queens CB 5 speed bump outcomes, denied and approved."""
     print("  Generating Chart 01e: Speed Bump Outcomes...")
 
     cb5_srts = data['cb5_srts']
     srts = cb5_srts[cb5_srts['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
-    srts_denied = (srts['segmentstatusdescription'] == 'Not Feasible').sum()
-    srts_approved = (srts['segmentstatusdescription'] == 'Feasible').sum()
+    srts_denied = int((srts['segmentstatusdescription'] == 'Not Feasible').sum())
+    srts_approved = int((srts['segmentstatusdescription'] == 'Feasible').sum())
     srts_n = srts_denied + srts_approved
 
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -619,18 +643,18 @@ def chart_01e_srts_outcomes(data):
                 str(val), ha='center', va='bottom', fontweight='bold', fontsize=11)
 
     srts_approval_rate = srts_approved / srts_n * 100 if srts_n > 0 else 0
-    ax.set_title(f'QCB5 Speed Bump Outcomes: Denied and Approved\n(n={srts_n:,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+    ax.set_title(f'Queens CB 5 speed bump outcomes: denied and approved\n(n={srts_n:,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
                  fontweight='bold', fontsize=12)
     ax.set_ylabel('Number of Requests', fontweight='bold')
     ax.xaxis.grid(False)
     ax.annotate(
         f'Approval rate: {srts_approval_rate:.1f}%',
         xy=(0.98, 0.95), xycoords='axes fraction', ha='right', va='top',
-        fontsize=10, bbox=dict(boxstyle='round', facecolor='lightyellow',
-                               edgecolor='gray', alpha=0.9))
+        fontsize=10, bbox=dict(boxstyle='round', facecolor='#F8F7F4',
+                               edgecolor='#BAC6D3', alpha=0.95))
 
     fig.text(0.01, -0.02,
-             'Source: NYC Open Data — Speed Reducer Tracking System [9n6h-pt9g]',
+             'Source: NYC Open Data: Speed Reducer Tracking System (9n6h-pt9g)',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -642,18 +666,24 @@ def chart_01e_srts_outcomes(data):
     return srts_denied, srts_approved, srts_approval_rate
 
 
-def save_table_01d(sig_denied, sig_approved, sig_approval_rate,
+def save_table_01d(sig_denied, sig_approved, sig_completed, sig_approval_rate,
                    srts_denied, srts_approved, srts_approval_rate):
     """Save combined CSV for chart 01d/01e outcomes."""
+    sig_denial_rate = sig_denied / (sig_denied + sig_approved) * 100 if (sig_denied + sig_approved) > 0 else 0
+    srts_denial_rate = srts_denied / (srts_denied + srts_approved) * 100 if (srts_denied + srts_approved) > 0 else 0
     table_01d = pd.DataFrame([
         {'Dataset': 'Signal Studies (Excl. APS)', 'Period': f'{STUDY_START_YEAR}–{LAST_COMPLETE_YEAR}',
          'Denied': sig_denied, 'Approved': sig_approved,
+         'Completed (No Public Decision)': sig_completed,
+         'Denial Rate (%)': round(sig_denial_rate, 1),
          'Approval Rate (%)': round(sig_approval_rate, 1),
-         'Source Dataset': 'Signal Studies [w76s-c5u4]'},
+         'Source Dataset': 'Signal Studies (w76s-c5u4)'},
         {'Dataset': 'Speed Bumps', 'Period': f'{STUDY_START_YEAR}–{LAST_COMPLETE_YEAR}',
          'Denied': srts_denied, 'Approved': srts_approved,
+         'Completed (No Public Decision)': 0,
+         'Denial Rate (%)': round(srts_denial_rate, 1),
          'Approval Rate (%)': round(srts_approval_rate, 1),
-         'Source Dataset': 'Speed Reducer Tracking System [9n6h-pt9g]'},
+         'Source Dataset': 'Speed Reducer Tracking System (9n6h-pt9g)'},
     ])
     table_01d.to_csv(f'{OUTPUT_DIR}/table_01d_denied_vs_approved.csv', index=False)
 
@@ -692,13 +722,13 @@ def chart_02_denial_rates_by_borough(data):
     ax.text(cw_denial_rate + 0.5, len(borough_stats) - 0.5, f'Citywide: {cw_denial_rate:.1f}%',
             fontsize=9, color=COLORS['denied'])
 
-    ax.set_xlabel('Denial Rate (%)', fontweight='bold')
-    ax.set_title(f'DOT Signal Study Denial Rates by Borough\n(Excl. APS, n={len(signal_five):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    ax.set_xlabel('Explicit Denial Rate (%)', fontweight='bold')
+    ax.set_title(f'DOT explicit signal study denial rates by borough\n(Excl. APS & unlabeled closures, n={len(signal_five):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+                 fontweight='bold', fontsize=11.5)
     ax.set_xlim(0, 100)
     ax.yaxis.grid(False)
 
-    fig.text(0.01, -0.02, 'Source: NYC Open Data — Signal Studies [w76s-c5u4]',
+    fig.text(0.01, -0.02, 'Source: NYC Open Data: Signal Studies (w76s-c5u4)',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -735,12 +765,13 @@ def _compute_yoy_data(data, year_min, year_max):
 
     def _agg_signal(df_all, df_resolved, lo, hi):
         vol = df_all.groupby('year').size().rename('total')
+        comp = df_all[df_all['outcome'] == 'completed_no_decision'].groupby('year').size().rename('completed_no_decision')
         res = df_resolved.groupby('year').agg({
             'outcome': ['count', lambda x: (x == 'denied').sum()]
         })
         res.columns = ['resolved', 'denied']
         res['denial_rate'] = res['denied'] / res['resolved'] * 100
-        yearly = pd.concat([vol, res], axis=1).fillna(0)
+        yearly = pd.concat([vol, res, comp], axis=1).fillna(0)
         return yearly[(yearly.index >= lo) & (yearly.index <= hi)]
 
     def _agg_srts(df, lo, hi):
@@ -781,11 +812,23 @@ def _save_yoy_tables(yoy, prefix):
         return table
 
     sig_table = pd.merge(
-        cb5_sig[['total', 'resolved', 'denied', 'denial_rate']].rename(columns={'total': 'CB5 Total', 'resolved': 'CB5 Resolved', 'denied': 'CB5 Denied', 'denial_rate': 'CB5 Denial Rate (%)'}),
-        cw_sig[['total', 'resolved', 'denied', 'denial_rate']].rename(columns={'total': 'CW Total', 'resolved': 'CW Resolved', 'denied': 'CW Denied', 'denial_rate': 'CW Denial Rate (%)'}),
+        cb5_sig[['total', 'resolved', 'denied', 'completed_no_decision', 'denial_rate']].rename(columns={
+            'total': 'CB5 Total',
+            'resolved': 'CB5 Explicit Decisions',
+            'denied': 'CB5 Denied',
+            'completed_no_decision': 'CB5 Completed (No Label)',
+            'denial_rate': 'CB5 Explicit Denial Rate (%)',
+        }),
+        cw_sig[['total', 'resolved', 'denied', 'completed_no_decision', 'denial_rate']].rename(columns={
+            'total': 'CW Total',
+            'resolved': 'CW Explicit Decisions',
+            'denied': 'CW Denied',
+            'completed_no_decision': 'CW Completed (No Label)',
+            'denial_rate': 'CW Explicit Denial Rate (%)',
+        }),
         left_index=True, right_index=True, how='outer'
     )
-    sig_table = _finalize_yoy_table(sig_table, 'Signal Studies [w76s-c5u4]')
+    sig_table = _finalize_yoy_table(sig_table, 'Signal Studies (w76s-c5u4)')
     sig_table.to_csv(f'{OUTPUT_DIR}/{prefix}_signal.csv')
 
     srts_table = pd.merge(
@@ -793,7 +836,7 @@ def _save_yoy_tables(yoy, prefix):
         cw_srts[['total', 'denied', 'denial_rate']].rename(columns={'total': 'CW Total', 'denied': 'CW Denied', 'denial_rate': 'CW Denial Rate (%)'}),
         left_index=True, right_index=True, how='outer'
     )
-    srts_table = _finalize_yoy_table(srts_table, 'Speed Reducer Tracking System [9n6h-pt9g]')
+    srts_table = _finalize_yoy_table(srts_table, 'Speed Reducer Tracking System (9n6h-pt9g)')
     srts_table.to_csv(f'{OUTPUT_DIR}/{prefix}_srts.csv')
 
 
@@ -837,7 +880,7 @@ def chart_03a_signal_volume(data):
 # ============================================================
 
 def chart_03b_signal_denial_rates(data):
-    """Chart 03b: QCB5 and citywide signal study denial rates by year."""
+    """Chart 03b: Queens CB 5 and citywide explicit signal study denial rates by year."""
     yoy = _compute_yoy_data(data, STUDY_START_YEAR, LAST_COMPLETE_YEAR)
     cb5_sig = yoy['cb5_sig']
     cw_sig = yoy['cw_sig']
@@ -845,27 +888,30 @@ def chart_03b_signal_denial_rates(data):
     fig, ax = plt.subplots(figsize=(10, 6))
 
     ax.plot(cb5_sig.index, cb5_sig['denial_rate'], marker='o', linewidth=2,
-            color=COLORS['primary'], label='QCB5', zorder=3)
+            color=COLORS['primary'], label='Queens CB 5', zorder=3)
     ax.plot(cw_sig.index, cw_sig['denial_rate'], marker='s', linewidth=2,
             color=COLORS['citywide'], linestyle='--', label='Citywide', zorder=3)
 
     sig_avg_rate = cb5_sig['denied'].sum() / cb5_sig['resolved'].sum() * 100
     ax.axhline(y=sig_avg_rate, color=COLORS['denied'], linestyle=':', linewidth=1.4,
-               alpha=0.85, zorder=2, label=f'QCB5 6-yr avg ({sig_avg_rate:.1f}%)')
+               alpha=0.85, zorder=2, label=f'Queens CB 5 6-yr avg ({sig_avg_rate:.1f}%)')
 
-    ax.set_title(f'QCB5 and Citywide Signal Study Denial Rates by Year\n(Excl. APS, n={int(cb5_sig["resolved"].sum()):,} resolved, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
+    ax.set_title(
+        f'Queens CB 5 and citywide explicit signal study denial rates by year\n'
+        f'(Excl. APS & unlabeled Signals Engineering closures, n={int(cb5_sig["resolved"].sum()):,} explicit decisions, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+        fontweight='bold', fontsize=11.5)
     ax.set_xlabel('Year')
-    ax.set_ylabel('Denial Rate (%)')
+    ax.set_ylabel('Explicit Denial Rate (%)')
     ax.legend(loc='lower right')
 
     all_rates = pd.concat([cb5_sig['denial_rate'], cw_sig['denial_rate']]).dropna()
-    rate_floor = max(0, int(all_rates.min() // 10) * 10)
+    rate_floor = max(0, int(all_rates.min() // 10) * 10 - 10)
     ax.set_ylim(rate_floor, 105)
     ax.set_yticks(list(range(rate_floor, 101, 10)))
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 
-    fig.text(0.01, -0.02, 'Source: NYC Open Data — Signal Studies [w76s-c5u4]',
-             ha='left', fontsize=9, style='italic', color='#333333')
+    fig.text(0.01, -0.02, 'Source: NYC Open Data: Signal Studies (w76s-c5u4) | Explicit Study Request Denials divided by explicit approvals + denials',
+             ha='left', fontsize=8.5, style='italic', color='#333333')
 
     plt.tight_layout()
     plt.savefig(f'{OUTPUT_DIR}/chart_03b_signal_denial_rates.png', dpi=300,
@@ -912,7 +958,7 @@ def chart_03c_srts_volume(data):
 # ============================================================
 
 def chart_03d_srts_denial_rates(data):
-    """Chart 03d: QCB5 and citywide speed bump denial rates by year."""
+    """Chart 03d: Queens CB 5 and citywide speed bump denial rates by year."""
     yoy = _compute_yoy_data(data, STUDY_START_YEAR, LAST_COMPLETE_YEAR)
     cb5_srts = yoy['cb5_srts']
     cw_srts = yoy['cw_srts']
@@ -920,15 +966,15 @@ def chart_03d_srts_denial_rates(data):
     fig, ax = plt.subplots(figsize=(10, 6))
 
     ax.plot(cb5_srts.index, cb5_srts['denial_rate'], marker='o', linewidth=2,
-            color=COLORS['primary'], label='QCB5', zorder=3)
+            color=COLORS['primary'], label='Queens CB 5', zorder=3)
     ax.plot(cw_srts.index, cw_srts['denial_rate'], marker='s', linewidth=2,
             color=COLORS['citywide'], linestyle='--', label='Citywide', zorder=3)
 
     srts_avg_rate = cb5_srts['denied'].sum() / cb5_srts['total'].sum() * 100
     ax.axhline(y=srts_avg_rate, color=COLORS['denied'], linestyle=':', linewidth=1.4,
-               alpha=0.85, zorder=2, label=f'QCB5 6-yr avg ({srts_avg_rate:.1f}%)')
+               alpha=0.85, zorder=2, label=f'Queens CB 5 6-yr avg ({srts_avg_rate:.1f}%)')
 
-    ax.set_title(f'QCB5 and Citywide Speed Bump Denial Rates by Year\n(n={int(cb5_srts["total"].sum()):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
+    ax.set_title(f'Queens CB 5 and citywide speed bump denial rates by year\n(n={int(cb5_srts["total"].sum()):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
     ax.set_xlabel('Year')
     ax.set_ylabel('Denial Rate (%)')
     ax.legend(loc='lower right')
@@ -939,7 +985,7 @@ def chart_03d_srts_denial_rates(data):
     ax.set_yticks(list(range(rate_floor, 101, 10)))
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 
-    fig.text(0.01, -0.02, 'Source: NYC Open Data — Speed Reducer Tracking System [9n6h-pt9g]',
+    fig.text(0.01, -0.02, 'Source: NYC Open Data: Speed Reducer Tracking System (9n6h-pt9g)',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -1053,87 +1099,120 @@ def chart_03z_year_over_year_full(data):
 # ============================================================
 
 def chart_04_denial_rates_by_type(data):
-    """Chart 4: Denial Rates by Request Type."""
+    """Chart 4: Explicit DOT denial rates by request type (Queens CB 5 and citywide)."""
     cb5_resolved_no_aps = data['cb5_resolved_no_aps']
     signal_resolved_no_aps = data['signal_resolved_no_aps']
+    cb5_closed_no_aps = data['cb5_closed_no_aps']
+    signal_closed_no_aps = data['signal_closed_no_aps']
     cb5_srts = data['cb5_srts']
     srts_resolved = data['srts_resolved']
 
     cb5_recent = cb5_resolved_no_aps[cb5_resolved_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
     cw_recent = signal_resolved_no_aps[signal_resolved_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
+    cb5_closed_recent = cb5_closed_no_aps[cb5_closed_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
+    cw_closed_recent = signal_closed_no_aps[signal_closed_no_aps['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
     cb5_srts_recent = cb5_srts[cb5_srts['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
     srts_recent = srts_resolved[srts_resolved['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
 
-    cb5_all_recent = data['cb5_no_aps'][data['cb5_no_aps']['year'].between(STUDY_START_YEAR, LAST_COMPLETE_YEAR)]
-    n_title = len(cb5_all_recent)
+    signal_types = ['Traffic Signal', 'All-Way Stop', 'Left Turn Arrow/Signal', 'Leading Pedestrian Interval']
 
-    request_types = ['Traffic Signal', 'All-Way Stop', 'Left Turn Arrow/Signal', 'Leading Pedestrian Interval']
+    table_rows = []
+    plot_types = []
+    plot_cb5_rates = []
+    plot_cw_rates = []
+    plot_cb5_ns = []
+    plot_cw_ns = []
 
-    cb5_rates = []
-    cw_rates = []
-    cb5_ns = []
-    cw_ns = []
+    for rtype in signal_types:
+        cb5_exp = cb5_recent[cb5_recent['requesttype'] == rtype]
+        cw_exp = cw_recent[cw_recent['requesttype'] == rtype]
+        cb5_neu = int((cb5_closed_recent[(cb5_closed_recent['requesttype'] == rtype)]['outcome'] == 'completed_no_decision').sum())
+        cw_neu = int((cw_closed_recent[(cw_closed_recent['requesttype'] == rtype)]['outcome'] == 'completed_no_decision').sum())
 
-    for rtype in request_types:
-        cb5_subset = cb5_recent[cb5_recent['requesttype'] == rtype]
-        cw_subset = cw_recent[cw_recent['requesttype'] == rtype]
+        cb5_rate = round((cb5_exp['outcome'] == 'denied').sum() / len(cb5_exp) * 100, 1) if len(cb5_exp) > 0 else np.nan
+        cw_rate = round((cw_exp['outcome'] == 'denied').sum() / len(cw_exp) * 100, 1) if len(cw_exp) > 0 else np.nan
 
-        cb5_ns.append(len(cb5_subset))
-        cw_ns.append(len(cw_subset))
+        table_rows.append({
+            'Request Type': rtype,
+            'CB5 Explicit Decisions': len(cb5_exp),
+            'CB5 Denial Rate (%)': cb5_rate,
+            'CB5 Completed (No Public Decision)': cb5_neu,
+            'Citywide Explicit Decisions': len(cw_exp),
+            'Citywide Denial Rate (%)': cw_rate,
+            'Citywide Completed (No Public Decision)': cw_neu,
+            'Source Dataset': 'Signal Studies (w76s-c5u4)',
+        })
+        if len(cb5_exp) > 0 or len(cw_exp) > 0:
+            plot_types.append(rtype)
+            plot_cb5_rates.append(0.0 if pd.isna(cb5_rate) else cb5_rate)
+            plot_cw_rates.append(0.0 if pd.isna(cw_rate) else cw_rate)
+            plot_cb5_ns.append(len(cb5_exp))
+            plot_cw_ns.append(len(cw_exp))
 
-        cb5_rates.append((cb5_subset['outcome'] == 'denied').sum() / len(cb5_subset) * 100 if len(cb5_subset) > 0 else 0)
-        cw_rates.append((cw_subset['outcome'] == 'denied').sum() / len(cw_subset) * 100 if len(cw_subset) > 0 else 0)
+    cb5_srts_rate = round((cb5_srts_recent['segmentstatusdescription'] == 'Not Feasible').sum() / len(cb5_srts_recent) * 100, 1)
+    cw_srts_rate = round((srts_recent['segmentstatusdescription'] == 'Not Feasible').sum() / len(srts_recent) * 100, 1)
+    table_rows.append({
+        'Request Type': 'Speed Bumps',
+        'CB5 Explicit Decisions': len(cb5_srts_recent),
+        'CB5 Denial Rate (%)': cb5_srts_rate,
+        'CB5 Completed (No Public Decision)': 0,
+        'Citywide Explicit Decisions': len(srts_recent),
+        'Citywide Denial Rate (%)': cw_srts_rate,
+        'Citywide Completed (No Public Decision)': 0,
+        'Source Dataset': 'Speed Reducer Tracking System (9n6h-pt9g)',
+    })
+    plot_types.append('Speed Bumps')
+    plot_cb5_rates.append(cb5_srts_rate)
+    plot_cw_rates.append(cw_srts_rate)
+    plot_cb5_ns.append(len(cb5_srts_recent))
+    plot_cw_ns.append(len(srts_recent))
 
-    request_types.append('Speed Bumps')
-    cb5_ns.append(len(cb5_srts_recent))
-    cw_ns.append(len(srts_recent))
-    cb5_rates.append((cb5_srts_recent['segmentstatusdescription'] == 'Not Feasible').sum() / len(cb5_srts_recent) * 100)
-    cw_rates.append((srts_recent['segmentstatusdescription'] == 'Not Feasible').sum() / len(srts_recent) * 100)
-
+    # Build chart for types with explicit public approval/denial outcomes
     fig, ax = plt.subplots(figsize=(10, 6))
 
-    x = np.arange(len(request_types))
+    x = np.arange(len(plot_types))
     width = 0.35
 
-    bars1 = ax.bar(x - width/2, cb5_rates, width, label='QCB5', color=COLORS['primary'], edgecolor='black', zorder=3)
-    bars2 = ax.bar(x + width/2, cw_rates, width, label='Citywide', color=COLORS['citywide'], edgecolor='black', zorder=3)
+    bars1 = ax.bar(x - width/2, plot_cb5_rates, width, label='Queens CB 5', color=COLORS['primary'], edgecolor='black', zorder=3)
+    bars2 = ax.bar(x + width/2, plot_cw_rates, width, label='Citywide', color=COLORS['citywide'], edgecolor='black', zorder=3)
 
-    for bar, rate in zip(bars1, cb5_rates):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1, f'{rate:.0f}%',
+    for bar, rate in zip(bars1, plot_cb5_rates):
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1, f'{rate:.1f}%',
                 ha='center', va='bottom', fontsize=9, fontweight='bold')
-    for bar, rate in zip(bars2, cw_rates):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1, f'{rate:.0f}%',
+    for bar, rate in zip(bars2, plot_cw_rates):
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1, f'{rate:.1f}%',
                 ha='center', va='bottom', fontsize=9, fontweight='bold')
 
-    ax.set_ylabel('Denial Rate (%)', fontweight='bold')
-    n_cb5 = sum(cb5_ns)
-    n_cw = sum(cw_ns)
-    ax.set_title(f'DOT Denial Rates by Request Type: QCB5 and Citywide\n(Excl. APS, n={n_title:,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
+    lt_row = next(r for r in table_rows if r['Request Type'] == 'Left Turn Arrow/Signal')
+    lpi_row = next(r for r in table_rows if r['Request Type'] == 'Leading Pedestrian Interval')
+
+    ax.set_ylabel('Explicit Denial Rate (%)', fontweight='bold')
+    ax.set_title(
+        f'DOT explicit denial rates by request type: Queens CB 5 and citywide\n'
+        f'(Excl. APS & unlabeled Signals Engineering closures, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+        fontweight='bold', fontsize=11.5)
     ax.set_xticks(x)
-    xlabels = [f'{t}\n(n={cb5_ns[i]:,} / {cw_ns[i]:,})' for i, t in enumerate(request_types)]
-    ax.set_xticklabels(xlabels, fontsize=9)
+    xlabels = [f'{t}\n(n={plot_cb5_ns[i]:,} / {plot_cw_ns[i]:,})' for i, t in enumerate(plot_types)]
+    ax.set_xticklabels(xlabels, fontsize=9.5)
     ax.legend(loc='upper left')
-    ax.set_ylim(0, 112)
+    ax.set_ylim(0, 114)
     ax.xaxis.grid(False)
 
-    fig.text(0.01, -0.02, 'Source: NYC Open Data — Signal Studies [w76s-c5u4], Speed Reducer Tracking System [9n6h-pt9g]',
-             ha='left', fontsize=9, style='italic', color='#333333')
+    fig.text(
+        0.01, -0.05,
+        f'Source: NYC Open Data: Signal Studies (w76s-c5u4), Speed Reducer Tracking System (9n6h-pt9g).\n'
+        f'Note: Left Turn ({lt_row["CB5 Completed (No Public Decision)"]} CB 5 / {lt_row["Citywide Completed (No Public Decision)"]:,} citywide) and '
+        f'LPI ({lpi_row["CB5 Completed (No Public Decision)"]} CB 5 / {lpi_row["Citywide Completed (No Public Decision)"]:,} citywide) close exclusively '
+        f'under "Engineering Study Completed" with no public approval/denial label.',
+        ha='left', fontsize=8.5, style='italic', color='#4D5E6D',
+    )
 
     plt.tight_layout()
     plt.savefig(f'{OUTPUT_DIR}/chart_04_denial_rates_by_request_type.png', dpi=300,
                 bbox_inches='tight', facecolor='white', edgecolor='none')
     plt.close()
 
-    table_04 = pd.DataFrame({
-        'Request Type': request_types,
-        'CB5 Resolved': cb5_ns,
-        'CB5 Denial Rate (%)': [round(r, 1) for r in cb5_rates],
-        'Citywide Resolved': cw_ns,
-        'Citywide Denial Rate (%)': [round(r, 1) for r in cw_rates],
-    })
-    table_04['Source Dataset'] = table_04['Request Type'].apply(
-        lambda t: 'Speed Reducer Tracking System [9n6h-pt9g]' if t == 'Speed Bumps'
-        else 'Signal Studies [w76s-c5u4]')
+    table_04 = pd.DataFrame(table_rows)
     table_04.to_csv(f'{OUTPUT_DIR}/table_04_denial_rates_by_type.csv', index=False)
 
     print("  Chart 04 saved.")
@@ -1256,13 +1335,13 @@ def chart_05b_denial_reasons(data):
         ax.text(val + 2, bar.get_y() + bar.get_height()/2, f'{pct:.0f}%', va='center', fontsize=9)
 
     ax.set_xlabel('Number of Denials', fontweight='bold')
-    ax.set_title(f'QCB5 Speed Bump Denial Reasons\n(n={len(cb5_denied):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
+    ax.set_title(f'Queens CB 5 speed bump denial reasons\n(n={len(cb5_denied):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})', fontweight='bold', fontsize=12)
     ax.set_xlim(0, reason_counts.max() * 1.15)
     ax.yaxis.grid(False)
 
     fig.text(0.01, -0.05,
-             'Source: NYC Open Data — Speed Reducer Tracking System [9n6h-pt9g]\n'
-             'Note: "Speed < 30 mph" reflects DOT measured 85th-percentile radar travel speed below 30 mph, not NYC\'s 25 mph posted speed limit.',
+             'Source: NYC Open Data: Speed Reducer Tracking System (9n6h-pt9g)\n'
+             'Note: "Speed < 30 mph" reflects DOT measured 85th-percentile radar travel speed below 30 mph, not the 25 mph posted speed limit.',
              ha='left', fontsize=8.5, style='italic', color='#4D5E6D')
 
     plt.tight_layout()
@@ -1522,13 +1601,13 @@ def chart_06_most_denied_intersections(data):
         ax.text(val + 0.1, bar.get_y() + bar.get_height()/2, str(val),
                 va='center', ha='left', fontsize=10, fontweight='bold')
 
-    ax.set_xlabel('Number of Denials', fontweight='bold')
-    ax.set_title(f'Most Denied Intersections in QCB5\n(Signal Studies, Excl. APS, n={len(cb5_denied):,} denials, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
-                 fontweight='bold', fontsize=12)
+    ax.set_xlabel('Number of Explicit Denials', fontweight='bold')
+    ax.set_title(f'Most frequently denied intersections in Queens CB 5\n(Explicit Signal Study Denials, Excl. APS, n={len(cb5_denied):,}, {STUDY_START_YEAR}–{LAST_COMPLETE_YEAR})',
+                 fontweight='bold', fontsize=11.5)
     ax.set_xlim(0, location_counts.max() * 1.2)
     ax.yaxis.grid(False)
 
-    fig.text(0.01, -0.02, 'Source: NYC Open Data — Signal Studies [w76s-c5u4] | De-duplicated by reference number',
+    fig.text(0.01, -0.02, 'Source: NYC Open Data: Signal Studies (w76s-c5u4) | De-duplicated by external reference number',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -1886,11 +1965,11 @@ def chart_14_aps_installed(data):
     ax2.set_ylabel('Cumulative Total', fontweight='bold', color=COLORS['primary'])
     ax2.tick_params(axis='y', labelcolor=COLORS['primary'])
 
-    ax1.set_title(f'QCB5 Accessible Pedestrian Signal Installations by Year\n(n={n_total:,}, {min_yr}–{max_yr})',
+    ax1.set_title(f'Queens CB 5 accessible pedestrian signal installations by year\n(n={n_total:,}, {min_yr}–{max_yr})',
                   fontweight='bold', fontsize=12)
 
     fig.text(0.01, -0.02,
-             'Source: NYC Open Data — APS Installed [de3m-c5p4] | Excluded from discretionary denial-rate calculations',
+             'Source: NYC Open Data: APS Installed (de3m-c5p4) | Excluded from discretionary denial-rate calculations',
              ha='left', fontsize=9, style='italic', color='#333333')
 
     plt.tight_layout()
@@ -1931,9 +2010,9 @@ def main():
     chart_01a_request_volume_by_type(data)
     chart_01b_requests_by_year(data)
     chart_01c_cb5_requests_by_type(data)
-    sig_d, sig_a, sig_rate = chart_01d_signal_outcomes(data)
+    sig_d, sig_a, sig_c, sig_rate = chart_01d_signal_outcomes(data)
     srts_d, srts_a, srts_rate = chart_01e_srts_outcomes(data)
-    save_table_01d(sig_d, sig_a, sig_rate, srts_d, srts_a, srts_rate)
+    save_table_01d(sig_d, sig_a, sig_c, sig_rate, srts_d, srts_a, srts_rate)
     chart_02_denial_rates_by_borough(data)
     chart_03a_signal_volume(data)
     chart_03b_signal_denial_rates(data)

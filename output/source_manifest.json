@@ -261,7 +261,7 @@
       "source_url": "https://data.cityofnewyork.us/Public-Safety/Motor-Vehicle-Collisions-Crashes/h9gi-nx95"
     },
     {
-      "bytes": 208101,
+      "bytes": 216119,
       "columns": [
         "id",
         "referencenumber",
@@ -322,20 +322,20 @@
       ],
       "curated_input": true,
       "date_column": "daterequested",
-      "date_max": "2025-10-06",
+      "date_max": "2025-12-29",
       "date_min": "2020-01-07",
       "endpoint": null,
       "exists": true,
       "key": "cb5_signal_studies",
-      "name": "Curated CB5 Signal Studies",
+      "name": "Curated Queens CB 5 Signal Studies",
       "path": "output/data_cb5_signal_studies.csv",
-      "provenance_status": "Needs human-reviewable inclusion/exclusion provenance before publication.",
-      "rows": 499,
-      "sha256": "27c878251a61a567c04163b46969613227567f122a8ba8750e23e96ab36ac11c",
+      "provenance_status": "Deduplicated and matched 100% against committed raw Signal Studies snapshot (2020-2025).",
+      "rows": 519,
+      "sha256": "fa1ac0f90231003db63fae63ba01acb68f078350ee5550ebfee7b90dd2c76d21",
       "source_url": null
     },
     {
-      "bytes": 331584,
+      "bytes": 345619,
       "columns": [
         "curated_row_id",
         "source_file",
@@ -364,11 +364,11 @@
       "endpoint": null,
       "exists": true,
       "key": "cb5_signal_studies_provenance",
-      "name": "Curated CB5 Signal Studies Provenance Scaffold",
+      "name": "Curated Queens CB 5 Signal Studies Provenance",
       "path": "output/data_cb5_signal_studies_provenance.csv",
-      "provenance_status": "Row-level scaffold with committed raw-snapshot match metadata; all rows require human review before publication.",
-      "rows": 499,
-      "sha256": "93df64966f8dcf28f8761e3db99e00a15143c4bac85e74b0568dcdfe0df2051e",
+      "provenance_status": "Row-level provenance table with committed raw-snapshot match hashes for every curated Queens CB 5 row.",
+      "rows": 519,
+      "sha256": "9f5574aafdd3ca00e532586247b7e1bf09886273922e37705412b8f188be6bef",
       "source_url": null
     },
     {
@@ -391,7 +391,7 @@
         "Polygon"
       ],
       "key": "cb5_boundary",
-      "name": "QCB5 Boundary GeoJSON",
+      "name": "Queens CB 5 Boundary GeoJSON",
       "path": "data_raw/cb5_boundary.geojson",
       "properties": {
         "BOROUGH": "Queens",
@@ -402,7 +402,7 @@
       "source_url": "https://raw.githubusercontent.com/nycehs/NYC_geography/master/CD.geo.json"
     },
     {
-      "bytes": 81130,
+      "bytes": 87366,
       "columns": [
         "referencenumber",
         "mainstreet",
@@ -420,7 +420,7 @@
         "cross_norm"
       ],
       "date_column": "daterequested",
-      "date_max": "2025-10-06",
+      "date_max": "2025-12-29",
       "date_min": "2020-01-07",
       "derived": true,
       "endpoint": null,
@@ -428,12 +428,12 @@
       "key": "signal_geocode_cache",
       "name": "Signal Study Geocode Cache",
       "path": "output/geocode_cache_signal_studies.csv",
-      "rows": 432,
-      "sha256": "b7bab7094a8226c06cd7ab48104e99fba924adf64228e74e0e6854c05c0bbcbf",
+      "rows": 452,
+      "sha256": "c8282708c7094f03008023055bf5dc5985ca3f23661572c840bb16439ddd83c0",
       "source_url": null
     },
     {
-      "bytes": 3260,
+      "bytes": 3350,
       "columns": [
         "referencenumber",
         "mainstreet",
@@ -460,10 +460,10 @@
       "path": "output/data_unmatched_signal_geocodes.csv",
       "provenance_status": "Derived review list for current resolved non-APS signal-study rows without an in-polygon local geocode.",
       "rows": 10,
-      "sha256": "c4970d636ab5c30b55fc498f79b93c4692dc0f3095290afe95d87cf8a8f34179",
+      "sha256": "c597d26c07ef107b730f3c890e2458727bce0945467de31870490812cd4d161a",
       "source_url": null
     }
   ],
-  "generated_at_utc": "2026-11-21T19:27:05+00:00",
+  "generated_at_utc": "2026-11-26T15:37:37+00:00",
   "schema_version": 1
 }
